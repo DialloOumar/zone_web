@@ -100,8 +100,8 @@
     </div>
 
     <div class="field">
-        <input data-money type="text" inputmode="numeric" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
-               value="{{ request.form.get('amount') or (invoice.amount if is_edit else '') }}">
+        <input data-money="cents" type="text" inputmode="decimal" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
+               value="{{ request.form.get('amount') or (invoice.amount | money_field if is_edit else '') }}">
         <label for="amount">{{ t['invoice.amount'] }}</label>
     </div>
 

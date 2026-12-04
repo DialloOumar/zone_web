@@ -79,7 +79,7 @@ def _paid_to_suppliers():
             .filter(SupplierPayment.account_id.isnot(None),
                     SupplierPayment.expense_id.is_(None))
             .group_by(SupplierPayment.account_id).all())
-    out = {r[0]: {"count": int(r[1]), "total": int(r[2] or 0)} for r in rows}
+    out = {r[0]: {"count": int(r[1]), "total": r[2] or 0} for r in rows}
     # ...and the charges paid straight from an account, with no bill behind.
     for acc_id, n, total in (db.session.query(BankCharge.account_id, db.func.count(BankCharge.id),
                                               db.func.coalesce(db.func.sum(BankCharge.amount), 0))

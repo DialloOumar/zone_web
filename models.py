@@ -1730,7 +1730,7 @@ class SupplierInvoice(db.Model):
     # sitting on someone's desk, so it is asked for separately.
     received_on = db.Column(db.String(10))
     due_date    = db.Column(db.String(10))                  # when it falls due, if it says
-    amount      = db.Column(db.Integer,    nullable=False)  # GNF
+    amount      = db.Column(db.Numeric(18, 2), nullable=False)  # GNF, cents allowed
     currency    = db.Column(db.String(5),  nullable=False, default="GNF")
     description = db.Column(db.String(255))
     photo_key   = db.Column(db.String(200))                 # S3 photo of the paper
@@ -1835,7 +1835,7 @@ class SupplierPayment(db.Model):
     invoice_id = db.Column(db.Integer,     db.ForeignKey("supplier_invoices.id"),
                            nullable=False)
     date       = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
-    amount     = db.Column(db.Integer,     nullable=False)   # GNF
+    amount     = db.Column(db.Numeric(18, 2), nullable=False)  # GNF, cents allowed
     method     = db.Column(db.String(20))                    # cash | mobile_money | transfer | cheque
     reference  = db.Column(db.String(60))                    # cheque no., transfer ref…
     # Where the money came from, when it is known: the company's bank account,

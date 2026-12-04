@@ -22,6 +22,7 @@ from the figures it is supposed to describe.
 import uuid
 from types import SimpleNamespace
 from datetime import date, datetime
+from decimal import Decimal
 
 from flask import (Blueprint, abort, flash, redirect, render_template,
                    request, url_for)
@@ -30,7 +31,7 @@ from sqlalchemy.exc import IntegrityError
 
 import s3_storage
 from app import (current_user_fleet_ids, get_t, has_perm, is_modal_request, log_action,
-                 modal_ok, parse_amount, require_any_perm, require_perm)
+                 modal_ok, parse_amount, parse_money, require_any_perm, require_perm, _num)
 # The one list of ways money changes hands, shared with the cash box and every
 # other screen that records a payment, so a method added there shows up here.
 from blueprints.expenses import (PAYMENT_METHODS, _accessible_vehicles, company_accounts, method_error,
@@ -173,13 +174,20 @@ def _valid_date(s):
         return False
 
 
-def _amount(raw, t):
-    """A money field as it gets typed — grouped digits and all.
-    Returns (int, None) or (None, error)."""
-    value = parse_amount(raw)
+def _amount(raw, t, cents=False):
+    """A money field as it gets typed — grouped digits and all. A bill and
+    its instalments take cents (1 500 000,50); a bank charge is whole francs.
+    Returns (number, None) or (None, error)."""
+    value = parse_money(raw) if cents else parse_amount(raw)
     if value is None:
         return None, t["invoice.err.amount"]
     return value, None
+
+
+def _money(x):
+    """A sum read off the database, cents kept: Postgres hands a Decimal
+    back, SQLite may hand a float or an int."""
+    return Decimal(str(x or 0)).quantize(Decimal("0.01"))
 
 
 def _get_invoice_or_404(iid):
@@ -200,7 +208,8 @@ def _period_bounds():
 
 def spread(total, owed):
     """Share `total` between bills in proportion to what each still owes,
-    in whole francs, never more than a bill owes. The francs lost to
+    in whole units (francs, or cents when given in cents), never more than
+    a bill owes. The francs lost to
     rounding go to the bills that lost the most, one each."""
     whole = sum(owed)
     if total >= whole:
@@ -311,7 +320,7 @@ def _read_invoice_form():
     if due_date and due_date < date_str:
         return None, t["invoice.err.due_before"]
 
-    amount, error = _amount(request.form.get("amount"), t)
+    amount, error = _amount(request.form.get("amount"), t, cents=True)
     if error:
         return None, error
     if amount <= 0:
@@ -469,7 +478,7 @@ def index():
         db.func.coalesce(db.func.sum(_paid_expr()), 0),
         db.func.coalesce(db.func.sum(is_old), 0),
     ).one()
-    billed, paid, opening = int(sums[0] or 0), int(sums[1] or 0), int(sums[2] or 0)
+    billed, paid, opening = _money(sums[0]), _money(sums[1]), _money(sums[2])
 
     pagination = q.order_by(SupplierInvoice.date.desc(),
                             SupplierInvoice.id.desc()).paginate(
@@ -491,7 +500,7 @@ def index():
         db.func.count(SupplierInvoice.id),
         db.func.coalesce(db.func.sum(SupplierInvoice.amount - _paid_expr()), 0))
         .group_by(SupplierInvoice.supplier_id).all())
-    owed = {r[0]: {"count": int(r[1]), "remaining": int(r[2] or 0)} for r in owed_rows}
+    owed = {r[0]: {"count": int(r[1]), "remaining": _money(r[2])} for r in owed_rows}
 
     tab = request.args.get("tab")
     if tab == "fournisseurs":
@@ -783,7 +792,7 @@ def _read_payment_form(inv, pay, form=None):
     """
     t = get_t()
     form = request.form if form is None else form
-    amount, error = _amount(form.get("amount"), t)
+    amount, error = _amount(form.get("amount"), t, cents=True)
     if error:
         return None, error
     if amount <= 0:
@@ -1029,7 +1038,7 @@ def suppliers():
             db.func.count(SupplierInvoice.id),
             db.func.coalesce(db.func.sum(SupplierInvoice.amount - _paid_expr()), 0))
             .group_by(SupplierInvoice.supplier_id).all())
-        owed = {r[0]: {"count": int(r[1]), "remaining": int(r[2] or 0)} for r in owed_rows}
+        owed = {r[0]: {"count": int(r[1]), "remaining": _money(r[2])} for r in owed_rows}
     return render_template("suppliers.html", suppliers=rows, owed=owed,
                            supplier_kinds=SUPPLIER_KINDS, kind=kind, tab=tab, counts=counts,
                            can_manage=has_perm("supplier_invoice.create") or has_perm("stock.manage"))
@@ -1208,7 +1217,7 @@ def supplier_opening(sid):
     error = None
     if request.method == "POST":
         raw = (request.form.get("amount") or "").strip()
-        amount = parse_amount(raw) if raw else 0
+        amount = parse_money(raw) if raw else 0
         day = (request.form.get("date") or "").strip()
         paid = row.paid_amount if row else 0
         if amount is None or amount < 0:
@@ -1216,7 +1225,7 @@ def supplier_opening(sid):
         elif not _valid_date(day):
             error = t["opening.err.date"]
         elif amount < paid:
-            error = t["opening.err.below_paid"] % {"paid": "{:,}".format(paid).replace(",", " ")}
+            error = t["opening.err.below_paid"] % {"paid": _num(paid)}
         elif amount == 0 and row is None:
             return modal_ok() if is_modal_request() else redirect(url_for("supplier_invoices.suppliers"))
         if not error:
@@ -1240,7 +1249,7 @@ def supplier_opening(sid):
     return render_template(tpl, row=row, error=error, today=date.today().isoformat(),
                            action=url_for("supplier_invoices.supplier_opening", sid=sid),
                            back=url_for("supplier_invoices.suppliers"),
-                           amount=row.amount if row else None,
+                           amount=row.amount if row else None, cents=True,
                            paid=row.paid_amount if row else 0,
                            title=t["opening.supplier_title"]), status
 
@@ -1293,17 +1302,19 @@ def account_payment(aid):
         owed = sum(b.remaining for b in bills)
         raw = (request.form.get("amount") or "").strip()
         if raw:
-            total, error = _amount(raw, t)
+            total, error = _amount(raw, t, cents=True)
             if error or total <= 0:
                 return _render_account_payment_form(acc, error or t["invoice.err.amount"])
             if total > owed:
                 return _render_account_payment_form(acc, t["bill_pay.err.over"] % {
-                    "owed": "{:,}".format(owed).replace(",", " ")})
+                    "owed": _num(owed)})
         else:
             total = owed
         batch = uuid.uuid4().hex if len(bills) > 1 else None
         made = []
-        for b, part in zip(bills, spread(total, [b.remaining for b in bills])):
+        # Shared in cents, so a bill owing 1 500 000,50 can be paid to the cent.
+        in_cents = spread(int(round(Decimal(total) * 100)), [int(round(Decimal(b.remaining) * 100)) for b in bills])
+        for b, part in zip(bills, (Decimal(c) / 100 for c in in_cents)):
             if part <= 0:
                 continue
             form = request.form.copy()
