@@ -2726,3 +2726,7 @@ a.person-cell:hover strong { text-decoration: underline; }
 
 /* A dollar figure under its franc one, on a supplier's cards. */
 .stat-value--sub { font-size: 0.95em; opacity: 0.85; }
+
+/* A second row of tabs inside a tab: GNF / USD on a statement. */
+.tabs--sub { margin: 0 0 10px; }
+.tabs--sub .tab { padding-top: 6px; padding-bottom: 6px; font-size: 0.85rem; }

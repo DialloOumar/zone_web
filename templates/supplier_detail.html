@@ -9,8 +9,17 @@
     <a data-back href="{{ url_for('supplier_invoices.suppliers') }}" class="btn btn--sm btn--outlined">{{ t['btn.back'] }}</a>
     {% if has_perm('supplier_invoice.create') %}
     {{ san(url_for('supplier_invoices.supplier_opening', sid=sup.id), t['opening.supplier_title']) }}
+    {# His dollar account: opened once, then its own old balance. #}
+    {% if sup.has_usd %}
+    {{ san(url_for('supplier_invoices.supplier_opening', sid=sup.id, cur='USD'), t['opening.supplier_title'] ~ ' (USD)', 'SAN USD') }}
+    {% else %}
+    <form method="post" action="{{ url_for('supplier_invoices.supplier_open_usd', sid=sup.id) }}" style="display:inline"
+          data-confirm="{{ t['usd.open_confirm'] }}" data-confirm-title="{{ t['usd.open'] }}" data-confirm-ok="{{ t['usd.open'] }}">
+        <button type="submit" class="btn btn--sm btn--tonal"><span class="material-symbols-outlined">add</span> {{ t['usd.open'] }}</button>
+    </form>
     {% endif %}
-    <a href="{{ url_for('supplier_reports.statement_print', sid=sup.id) }}" class="btn btn--sm btn--primary" target="_blank" rel="noopener">
+    {% endif %}
+    <a href="{{ url_for('supplier_reports.statement_print', sid=sup.id, cur=cur if sup.has_usd else None) }}" class="btn btn--sm btn--primary" target="_blank" rel="noopener">
         <span class="material-symbols-outlined">print</span> {{ t['supplier.print_statement'] }}
     </a>
 </div>
@@ -152,6 +161,15 @@
     {% endif %}
 
     {% elif tab == 'releve' %}
+    {# With a dollar account, one money at a time: each runs its own balance. #}
+    {% if sup.has_usd %}
+    <nav class="tabs tabs--sub" role="tablist">
+        {% for c in ('GNF', 'USD') %}
+        <a href="{{ url_for('supplier_reports.detail', sid=sup.id, tab='releve', cur=c, date_from=date_from, date_to=date_to) }}" role="tab"
+           aria-selected="{{ 'true' if cur == c else 'false' }}" class="tab {% if cur == c %}tab--on{% endif %}">{{ c }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
     {% if rows %}
     <div class="table-wrap"><table class="data-table">
         <thead><tr>

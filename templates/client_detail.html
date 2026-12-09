@@ -7,7 +7,14 @@
 {% block content %}
 <div class="card-header card-header--end" style="margin-bottom:0;">
     <a data-back href="{{ url_for('client_reports.clients') }}" class="btn btn--sm btn--outlined">{{ t['btn.back'] }}</a>
-    <a href="{{ url_for('client_reports.statement_print', cid=client.id) }}" class="btn btn--sm btn--primary" target="_blank" rel="noopener">
+    {# His dollar account: opened once (a dollar bill opens it by itself). #}
+    {% if has_perm('invoicing.manage') and not client.has_usd %}
+    <form method="post" action="{{ url_for('invoicing.client_open_usd', cid=client.id) }}" style="display:inline"
+          data-confirm="{{ t['usd.open_confirm_client'] }}" data-confirm-title="{{ t['usd.open'] }}" data-confirm-ok="{{ t['usd.open'] }}">
+        <button type="submit" class="btn btn--sm btn--tonal"><span class="material-symbols-outlined">add</span> {{ t['usd.open'] }}</button>
+    </form>
+    {% endif %}
+    <a href="{{ url_for('client_reports.statement_print', cid=client.id, cur=cur if client.has_usd else None) }}" class="btn btn--sm btn--primary" target="_blank" rel="noopener">
         <span class="material-symbols-outlined">print</span> {{ t['client.print_statement'] }}
     </a>
     {% if has_perm('invoicing.manage') and client.is_active %}
@@ -44,6 +51,18 @@
             {% else %}<span class="muted">&mdash;</span>{% endif %}
             {% if has_perm('invoicing.manage') %}
             {{ san(url_for('invoicing.client_opening', cid=client.id), t['opening.client_title']) }}
+            {% endif %}
+            {# ...and in dollars, on his dollar account. #}
+            {% if client.has_usd %}
+            <div style="margin-top:6px;">
+            {% if opening_usd %}
+            <a href="{{ url_for('invoicing.invoice_detail', iid=opening_usd.id) }}"><strong>{{ opening_usd.owed_total | num }} USD</strong></a>
+            <span class="muted small">{{ t['fund.on'] }} {{ opening_usd.date }}{% if opening_usd.payments %} &middot; {{ t['cpay.remaining'] }} {{ opening_usd.remaining | num }} USD{% endif %}</span>
+            {% else %}<span class="muted">&mdash; USD</span>{% endif %}
+            {% if has_perm('invoicing.manage') %}
+            {{ san(url_for('invoicing.client_opening', cid=client.id, cur='USD'), t['opening.client_title'] ~ ' (USD)', 'SAN USD') }}
+            {% endif %}
+            </div>
             {% endif %}
         </dd></div>
     </dl>
@@ -130,6 +149,15 @@
     {% endif %}
 
     {% elif tab == 'releve' %}
+    {# With a dollar account, one money at a time: each runs its own balance. #}
+    {% if client.has_usd %}
+    <nav class="tabs tabs--sub" role="tablist">
+        {% for c in ('GNF', 'USD') %}
+        <a href="{{ url_for('invoicing.client_detail', cid=client.id, tab='releve', cur=c, date_from=date_from, date_to=date_to) }}" role="tab"
+           aria-selected="{{ 'true' if cur == c else 'false' }}" class="tab {% if cur == c %}tab--on{% endif %}">{{ c }}</a>
+        {% endfor %}
+    </nav>
+    {% endif %}
     {% if rows %}
     <div class="table-wrap"><table class="data-table">
         <thead><tr>

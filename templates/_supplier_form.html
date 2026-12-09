@@ -89,6 +89,10 @@
        codes the settlements already recorded. Not on the store's short form. #}
     {% if not parts_only and has_perm('accounting.manage') %}
     {{ ledger_picker(ledger_accounts, request.form.get('ledger_code') or (row.ledger_code or '' if is_edit else ''), t['ledger.account'], t['supplier.ledger_hint']) }}
+    {# His dollar account's own code, once it is open. Optional. #}
+    {% if is_edit and row.has_usd %}
+    {{ ledger_picker(ledger_accounts, request.form.get('ledger_code_usd') or (row.ledger_code_usd or ''), t['ledger.account'] ~ ' (USD)', t['usd.ledger_hint'], name='ledger_code_usd', id='ledger_code_usd') }}
+    {% endif %}
     {% elif is_edit and row.ledger_code %}
     <div class="field-hint">{{ t['ledger.account'] }} : <code>{{ row.ledger_code }}</code></div>
     {% endif %}

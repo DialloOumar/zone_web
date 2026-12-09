@@ -30,7 +30,7 @@
         <select id="supplier_id" name="supplier_id" required>
             <option value="" hidden></option>
             {% for s in suppliers %}
-            <option value="{{ s.id }}" {% if s.id == sel_sup %}selected{% endif %}>{{ s.code }} — {{ s.name }}</option>
+            <option value="{{ s.id }}" data-usd="{{ 1 if s.has_usd else 0 }}" {% if s.id == sel_sup %}selected{% endif %}>{{ s.code }} — {{ s.name }}</option>
             {% endfor %}
         </select>
         <label for="supplier_id">{{ t['invoice.supplier'] }}</label>
@@ -118,6 +118,20 @@
             <label for="currency">{{ t['account.currency'] }} {{ hint('', t['invoice.currency_hint']) }}</label>
         </div>
     </div>
+    <script>
+    (function () {
+        // Dollars only for a supplier whose dollar account is open.
+        var sup = document.getElementById('supplier_id'), cur = document.getElementById('currency');
+        if (!sup || !cur || cur.disabled) return;
+        var usd = cur.querySelector('option[value=USD]');
+        function upd() {
+            var op = sup.options[sup.selectedIndex], ok = op && op.dataset.usd === '1';
+            usd.hidden = usd.disabled = !ok;
+            if (!ok && cur.value === 'USD') cur.value = 'GNF';
+        }
+        sup.addEventListener('change', upd); upd();
+    })();
+    </script>
 
     {{ ledger_picker(ledger_accounts, request.form.get('ledger_code') or (invoice.ledger_code if is_edit else ''), t['ledger.account'], t['ledger.hint']) }}
 

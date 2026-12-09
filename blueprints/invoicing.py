@@ -500,6 +500,8 @@ def invoice_new():
                 return redirect(back)
             fx_total = grand
             total_gnf = (fx_total * fx_rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        if cur != "GNF" and not client.has_usd:
+            client.has_usd = True   # billed in dollars: his dollar account opens
         inv = ClientInvoice(client_id=client.id, number=_next_number(issue_date), period=month,
                             period_start=start, period_end=end,
                             currency=cur, fx_rate=fx_rate, fx_total=fx_total,
@@ -642,12 +644,17 @@ def client_detail(cid):
     from blueprints import client_reports as cr
     date_from, date_to = cr.year_bounds()
     rows = cr.statement(row)
+    # With a dollar account, the statement reads one money at a time.
+    cur = "USD" if request.args.get("cur") == "USD" and row.has_usd else "GNF"
+    if row.has_usd:
+        rows = [r for r in rows if r["cur"] == cur]
     to_collect = cr.open_bills(row.id)
     tab = request.args.get("tab")
     if tab not in ("a_encaisser", "releve", "machines"):
         tab = "a_encaisser" if to_collect else "releve"
     return render_template("client_detail.html", client=row, machines=machines,
-                           opening=_client_opening(row.id), tab=tab, today=today,
+                           opening=_client_opening(row.id), tab=tab, today=today, cur=cur,
+                           opening_usd=_client_opening(row.id, "USD") if row.has_usd else None,
                            rows=list(reversed(rows)), open_bills=to_collect,
                            date_from=date_from, date_to=date_to,
                            f=cr.figures(row, date_from, date_to, today))
@@ -1201,8 +1208,11 @@ def payment_new(iid):
         if error:
             return _render_payment_form(inv, None, error)
         pay = ClientPayment(invoice_id=inv.id, created_by=current_user.id, **data)
-        # A receipt clears the client's account, never the revenue.
+        # A receipt clears the client's account, never the revenue -- his
+        # dollar account's own code for dollars, when he has one.
         pay.ledger_code = ensure_client_account(inv.client, current_user.id)
+        if inv.owed_currency == "USD" and inv.client.ledger_code_usd:
+            pay.ledger_code = inv.client.ledger_code_usd
         db.session.add(pay)
         log_action("CREATE", "client_payment", resource_id=inv.id,
                    detail="Received %s GNF on %s" % (data["amount"], inv.number))
@@ -1281,8 +1291,12 @@ def _field_amount(value):
     return int(value) if value == int(value) else value
 
 
-def _client_opening(client_id):
-    return ClientInvoice.query.filter_by(client_id=client_id, is_opening=True).first()
+def _client_opening(client_id, cur="GNF"):
+    """What the client owed before the app, in one money: GNF, or dollars on
+    his dollar account."""
+    q = ClientInvoice.query.filter_by(client_id=client_id, is_opening=True)
+    q = q.filter(ClientInvoice.currency == "USD") if cur == "USD" else q.filter(ClientInvoice.currency != "USD")
+    return q.first()
 
 
 @invoicing_bp.route("/facturation/clients/<int:cid>/solde-anterieur", methods=["GET", "POST"])
@@ -1297,11 +1311,12 @@ def client_opening(cid):
     if not client:
         abort(404)
     t = get_t()
-    row = _client_opening(cid)
+    cur = "USD" if request.values.get("cur") == "USD" and client.has_usd else "GNF"
+    row = _client_opening(cid, cur)
     error = None
     if request.method == "POST":
         raw = (request.form.get("amount") or "").strip()
-        amount = parse_amount(raw) if raw else 0
+        amount = parse_money(raw) if (raw and cur == "USD") else (parse_amount(raw) if raw else 0)
         day = (request.form.get("date") or "").strip()
         paid = row.paid_amount if row else 0
         if amount is None or amount < 0:
@@ -1319,24 +1334,32 @@ def client_opening(cid):
             else:
                 if row is None:
                     row = ClientInvoice(client_id=cid, is_opening=True, status="issued",
-                                        number=("SA-" + client.code)[:20], created_by=current_user.id)
+                                        number=(("SAU-" if cur == "USD" else "SA-") + client.code)[:20],
+                                        created_by=current_user.id)
                     db.session.add(row)
-                row.date, row.period, row.total = day, day[:7], amount
+                row.date, row.period = day, day[:7]
+                if cur == "USD":
+                    # Owed in dollars; no rate, so no GNF value: an old balance
+                    # never reaches the journal anyway.
+                    row.currency, row.fx_total, row.total = "USD", amount, 0
+                else:
+                    row.total = amount
                 row.subject = t["opening.subject"]
                 action = "UPDATE"
             log_action(action, "client_opening", resource_id=cid,
-                       detail="Opening balance of client '%s': %s GNF on %s" % (client.name, amount, day))
+                       detail="Opening balance of client '%s': %s %s on %s" % (client.name, amount, cur, day))
             db.session.commit()
             flash("success|" + t["opening.saved"])
             return modal_ok() if is_modal_request() else redirect(url_for("invoicing.client_detail", cid=cid))
     tpl = "_opening_form.html" if is_modal_request() else "opening_form.html"
     status = 422 if (error and is_modal_request()) else 200
     return render_template(tpl, row=row, error=error, today=date.today().isoformat(),
-                           action=url_for("invoicing.client_opening", cid=cid),
+                           action=url_for("invoicing.client_opening", cid=cid, cur=cur),
                            back=url_for("invoicing.client_detail", cid=cid),
-                           amount=_field_amount(row.total) if row else None,
+                           amount=(row.fx_total if cur == "USD" else _field_amount(row.total)) if row else None,
+                           cents=cur == "USD", unit=cur,
                            paid=row.paid_amount if row else 0,
-                           title=t["opening.client_title"]), status
+                           title=t["opening.client_title"] + (" (USD)" if cur == "USD" else "")), status
 
 
 # ── Receiving clients' payments on an account's page ────────────────────────
@@ -1412,6 +1435,8 @@ def account_receipt(aid):
                 return _render_account_receipt_form(acc, error)
             pay = ClientPayment(invoice_id=b.id, created_by=current_user.id, batch=batch, **data)
             pay.ledger_code = ensure_client_account(b.client, current_user.id)
+            if b.owed_currency == "USD" and b.client.ledger_code_usd:
+                pay.ledger_code = b.client.ledger_code_usd
             db.session.add(pay)
             made.append((b.number, part))
         log_action("CREATE", "client_payment", resource_id=bills[0].client_id,
@@ -1421,3 +1446,21 @@ def account_receipt(aid):
         flash("success|" + (t["receipt.saved_many"] % {"n": len(made)} if len(made) > 1 else t["cpay.saved"]))
         return modal_ok() if is_modal_request() else redirect(url_for("accounts.detail", aid=acc.id))
     return _render_account_receipt_form(acc)
+
+
+# ── A client's dollar account ────────────────────────────────────────────────
+
+
+@invoicing_bp.route("/facturation/clients/<int:cid>/compte-usd", methods=["POST"])
+@login_required
+@require_perm("invoicing.manage")
+def client_open_usd(cid):
+    """Open his dollar account: his page then reads GNF and USD side by
+    side, with a dollar old balance. A dollar bill opens it by itself."""
+    client = _get_client_or_404(cid)
+    if not client.has_usd:
+        client.has_usd = True
+        log_action("UPDATE", "client", resource_id=cid, detail="Opened the USD account of '%s'" % client.name)
+        db.session.commit()
+        flash("success|" + get_t()["usd.opened"])
+    return redirect(url_for("invoicing.client_detail", cid=cid))

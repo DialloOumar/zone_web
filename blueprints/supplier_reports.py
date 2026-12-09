@@ -104,7 +104,7 @@ def figures(sup, date_from, date_to, today):
     # The GNF figures, and the dollar ones apart (None when there are none).
     out = of([b for b in bills if (b.currency or "GNF") != "USD"])
     dollars = [b for b in bills if b.currency == "USD"]
-    out["usd"] = of(dollars) if dollars else None
+    out["usd"] = of(dollars) if (dollars or sup.has_usd) else None
     return out
 
 
@@ -122,7 +122,11 @@ def detail(sid):
     sup = _supplier_or_404(sid)
     today = date.today().isoformat()
     date_from, date_to = _year_bounds()
+    # With a dollar account, the statement reads one money at a time.
+    cur = "USD" if request.args.get("cur") == "USD" and sup.has_usd else "GNF"
     rows = statement(sup)
+    if sup.has_usd:
+        rows = [r for r in rows if r["cur"] == cur]
     open_bills = sorted((b for b in SupplierInvoice.query.filter_by(supplier_id=sid).all() if b.remaining > 0),
                         key=lambda b: (b.due_date or b.date, b.date))
     orders = (PurchaseOrder.query.filter_by(supplier_id=sid)
@@ -149,7 +153,7 @@ def detail(sid):
             hist = list(reversed(book.get(v.id, [])))   # newest first
             machines.append({"v": v, "now": billing.lease_on(book, v.id, today),
                              "since": next((eff for eff, _, _ in hist), None), "history": hist})
-    return render_template("supplier_detail.html", sup=sup, rows=list(reversed(rows)), tab=tab,
+    return render_template("supplier_detail.html", sup=sup, rows=list(reversed(rows)), tab=tab, cur=cur,
                            lease_machines=machines,
                            open_bills=open_bills, orders=orders, today=today,
                            date_from=date_from, date_to=date_to,
@@ -163,7 +167,10 @@ def statement_print(sid):
     sup = _supplier_or_404(sid)
     today = date.today().isoformat()
     rows = statement(sup)
-    return render_template("supplier_statement_print.html", sup=sup, rows=rows, today=today,
+    cur = "USD" if request.args.get("cur") == "USD" and sup.has_usd else "GNF"
+    if sup.has_usd:
+        rows = [r for r in rows if r["cur"] == cur]
+    return render_template("supplier_statement_print.html", sup=sup, rows=rows, today=today, cur=cur,
                            f=figures(sup, "", "", today),
                            back_url=url_for("supplier_reports.detail", sid=sid),
                            generated=datetime.utcnow().strftime("%Y-%m-%d %H:%M"))

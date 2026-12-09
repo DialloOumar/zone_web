@@ -1656,6 +1656,16 @@ class Supplier(db.Model):
     # the first time a bill or a payment names him; the occasional ones share
     # one. Every settlement of his bills is coded to it.
     ledger_code = db.Column(db.String(12), index=True)
+    # His dollar account, once opened: his dollar bills, their payments and
+    # a dollar opening balance, counted apart from the GNF. Its own code on
+    # the plan, when the comptable gives it one.
+    has_usd         = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    ledger_code_usd = db.Column(db.String(12), nullable=True)
+
+    def code_for(self, currency):
+        """His account on the plan for this money: the dollar one for
+        dollars when it is set, else the usual one."""
+        return (self.ledger_code_usd or self.ledger_code) if currency == "USD" else self.ledger_code
     sort_order = db.Column(db.Integer,     nullable=False, default=0)
     is_active  = db.Column(db.Boolean,     nullable=False, default=True)
     created_at = db.Column(db.DateTime,    nullable=False, default=datetime.utcnow)
@@ -1894,6 +1904,16 @@ class Client(db.Model):
     # (CL-003 -> 4111003), made when his first invoice is issued. Every
     # invoice is owed on it and every receipt clears it.
     ledger_code = db.Column(db.String(12), index=True)
+    # His dollar account, once opened: his dollar bills, their payments and
+    # a dollar opening balance, counted apart from the GNF. Its own code on
+    # the plan, when the comptable gives it one.
+    has_usd         = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    ledger_code_usd = db.Column(db.String(12), nullable=True)
+
+    def code_for(self, currency):
+        """His account on the plan for this money: the dollar one for
+        dollars when it is set, else the usual one."""
+        return (self.ledger_code_usd or self.ledger_code) if currency == "USD" else self.ledger_code
     contact    = db.Column(db.String(80))
     address    = db.Column(db.String(200))
     email      = db.Column(db.String(120))

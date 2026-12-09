@@ -31,11 +31,14 @@
     </div>
 </div>
 
+{# A dollar statement prints in dollars, a GNF one in GNF: one money per sheet. #}
+{% set ff = f.usd if (cur == 'USD' and f.usd) else f %}
+{% set unit = 'USD' if cur == 'USD' else currency %}
 <div class="print-summary">
-    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['client.owed'] }}</span><span class="ps-value">{{ f.owed | num }}{% if f.usd %} · {{ f.usd.owed | num }} USD{% endif %}</span></div>
-    <div class="print-summary-box ps-purple"><span class="ps-label">{{ t['supplier.late'] }}</span><span class="ps-value">{{ f.late | num }}</span></div>
-    <div class="print-summary-box ps-blue"><span class="ps-label">{{ t['client.billed_all'] }}</span><span class="ps-value">{{ f.billed | num }}</span></div>
-    <div class="print-summary-box ps-green"><span class="ps-label">{{ t['client.received_all'] }}</span><span class="ps-value">{{ f.received | num }}</span></div>
+    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['client.owed'] }} ({{ unit }})</span><span class="ps-value">{{ ff.owed | num }}</span></div>
+    <div class="print-summary-box ps-purple"><span class="ps-label">{{ t['supplier.late'] }}</span><span class="ps-value">{{ ff.late | num }}</span></div>
+    <div class="print-summary-box ps-blue"><span class="ps-label">{{ t['client.billed_all'] }}</span><span class="ps-value">{{ ff.billed | num }}</span></div>
+    <div class="print-summary-box ps-green"><span class="ps-label">{{ t['client.received_all'] }}</span><span class="ps-value">{{ ff.received | num }}</span></div>
 </div>
 
 <div class="doc-table">
@@ -62,7 +65,7 @@
         {% endfor %}
         <tr>
             <td colspan="4"><strong>{{ t['supplier.owed_on'] }} {{ today }}</strong></td>
-            <td class="r owed-col">{{ f.owed | num }} {{ currency }}{% if f.usd %}<br>{{ f.usd.owed | num }} USD{% endif %}</td>
+            <td class="r owed-col">{{ ff.owed | num }} {{ unit }}</td>
         </tr>
     </tbody>
 </table>

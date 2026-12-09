@@ -97,7 +97,7 @@ def figures(client, date_from, date_to, today):
     # The GNF figures, and the dollar ones apart (None when there are none).
     out = of([b for b in bills if b.owed_currency != "USD"])
     dollars = [b for b in bills if b.owed_currency == "USD"]
-    out["usd"] = of(dollars) if dollars else None
+    out["usd"] = of(dollars) if (dollars or client.has_usd) else None
     return out
 
 
@@ -139,7 +139,11 @@ def statement_print(cid):
     if not client:
         abort(404)
     today = date.today().isoformat()
-    return render_template("client_statement_print.html", client=client, rows=statement(client), today=today,
+    rows = statement(client)
+    cur = "USD" if request.args.get("cur") == "USD" and client.has_usd else "GNF"
+    if client.has_usd:
+        rows = [r for r in rows if r["cur"] == cur]
+    return render_template("client_statement_print.html", client=client, rows=rows, today=today, cur=cur,
                            f=figures(client, "", "", today),
                            back_url=url_for("invoicing.client_detail", cid=cid),
                            generated=datetime.utcnow().strftime("%Y-%m-%d %H:%M"))

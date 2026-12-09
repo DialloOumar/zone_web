@@ -342,6 +342,10 @@ def _read_invoice_form():
     if amount <= 0:
         return None, t["invoice.err.amount"]
 
+    currency = "USD" if request.form.get("currency") == "USD" else "GNF"
+    if currency == "USD" and not db.session.get(Supplier, supplier_id).has_usd:
+        return None, t["usd.err.not_open"]
+
     # The order it settles, if any: one of this supplier's, and approved.
     po_id = request.form.get("purchase_order_id", type=int) or None
     if po_id:
@@ -369,9 +373,9 @@ def _read_invoice_form():
         received_on=received_on or None,
         due_date=due_date or None,
         amount=amount,
-        # GNF, or USD: a dollar bill is owed and paid in dollars, from a
-        # dollar account only. Nothing converts.
-        currency="USD" if request.form.get("currency") == "USD" else "GNF",
+        # GNF, or USD for a supplier whose dollar account is open: a dollar
+        # bill is owed and paid in dollars, from a dollar account only.
+        currency=currency,
         description=(request.form.get("description") or "").strip() or None,
         ledger_code=ledger_code,
     ), None
@@ -870,7 +874,7 @@ def payment_new(iid):
         pay = SupplierPayment(invoice_id=inv.id, created_by=current_user.id, **data)
         # The settlement clears the debt: coded to the supplier's account,
         # never to the bill's charge. None until the comptable associates one.
-        pay.ledger_code = inv.supplier.ledger_code if inv.supplier else None
+        pay.ledger_code = inv.supplier.code_for(inv.currency) if inv.supplier else None
         db.session.add(pay)
         log_action("CREATE", "supplier_payment", resource_id=inv.id,
                    detail="Paid %s GNF on invoice #%s" % (data["amount"], inv.id))
@@ -901,7 +905,7 @@ def payment_edit(iid, pid):
         for k, val in data.items():
             setattr(pay, k, val)
         if not pay.ledger_code:
-            pay.ledger_code = inv.supplier.ledger_code if inv.supplier else None
+            pay.ledger_code = inv.supplier.code_for(inv.currency) if inv.supplier else None
         log_action("UPDATE", "supplier_payment", resource_id=pay.id,
                    detail="Edited payment #%s on invoice #%s" % (pay.id, inv.id))
         db.session.commit()
@@ -983,6 +987,12 @@ def _save_supplier(row, parts_only=False):
         if not ok:
             return t["supplier.err.class"]
         row.ledger_code = code
+        # ...and his dollar account's, once it is open.
+        if row.has_usd and "ledger_code_usd" in request.form:
+            code_usd, ok = read_code(request.form, field="ledger_code_usd", allowed=used_accounts_in((4,)))
+            if not ok:
+                return t["supplier.err.class"]
+            row.ledger_code_usd = code_usd
     # A new supplier is coded in its kind's series; one that changes kind moves
     # to the other series and its old code is let go -- only the current one
     # is ever shown.
@@ -1235,7 +1245,9 @@ def supplier_opening(sid):
     if not sup:
         abort(404)
     t = get_t()
-    row = SupplierInvoice.query.filter_by(supplier_id=sid, is_opening=True).first()
+    # One old balance per money: GNF, and dollars once his dollar account is open.
+    cur = "USD" if request.values.get("cur") == "USD" and sup.has_usd else "GNF"
+    row = SupplierInvoice.query.filter_by(supplier_id=sid, is_opening=True, currency=cur).first()
     error = None
     if request.method == "POST":
         raw = (request.form.get("amount") or "").strip()
@@ -1256,24 +1268,24 @@ def supplier_opening(sid):
                 action = "DELETE"
             else:
                 if row is None:
-                    row = SupplierInvoice(supplier_id=sid, is_opening=True, currency="GNF")
+                    row = SupplierInvoice(supplier_id=sid, is_opening=True, currency=cur)
                     db.session.add(row)
                 row.date, row.amount = day, amount
                 row.description = t["opening.subject"]
                 action = "UPDATE"
             log_action(action, "supplier_opening", resource_id=sid,
-                       detail="Opening balance owed to '%s': %s GNF on %s" % (sup.name, amount, day))
+                       detail="Opening balance owed to '%s': %s %s on %s" % (sup.name, amount, cur, day))
             db.session.commit()
             flash("success|" + t["opening.saved"])
             return modal_ok() if is_modal_request() else redirect(url_for("supplier_invoices.suppliers"))
     tpl = "_opening_form.html" if is_modal_request() else "opening_form.html"
     status = 422 if (error and is_modal_request()) else 200
     return render_template(tpl, row=row, error=error, today=date.today().isoformat(),
-                           action=url_for("supplier_invoices.supplier_opening", sid=sid),
+                           action=url_for("supplier_invoices.supplier_opening", sid=sid, cur=cur),
                            back=url_for("supplier_invoices.suppliers"),
                            amount=row.amount if row else None, cents=True,
-                           paid=row.paid_amount if row else 0,
-                           title=t["opening.supplier_title"]), status
+                           paid=row.paid_amount if row else 0, unit=cur,
+                           title=t["opening.supplier_title"] + (" (USD)" if cur == "USD" else "")), status
 
 
 # ── Paying bills from an account's page ─────────────────────────────────────
@@ -1325,7 +1337,7 @@ def _settle_bills(acc, form):
             db.session.rollback()
             return error
         pay = SupplierPayment(invoice_id=b.id, created_by=current_user.id, batch=batch, **data)
-        pay.ledger_code = b.supplier.ledger_code if b.supplier else None
+        pay.ledger_code = b.supplier.code_for(b.currency) if b.supplier else None
         db.session.add(pay)
         made.append((b.id, part))
     log_action("CREATE", "supplier_payment", resource_id=bills[0].supplier_id,
@@ -1430,3 +1442,23 @@ def supplier_payment(sid):
         return modal_ok() if is_modal_request() else redirect(
             url_for("supplier_reports.detail", sid=sup.id, tab="a_payer"))
     return _render_supplier_payment_form(sup)
+
+
+# ── A supplier's dollar account ──────────────────────────────────────────────
+
+
+@supplier_invoices_bp.route("/fournisseurs/<int:sid>/compte-usd", methods=["POST"])
+@login_required
+@require_perm("supplier_invoice.create")
+def supplier_open_usd(sid):
+    """Open his dollar account: his page then reads GNF and USD side by
+    side, his bills may be in dollars, and he gets a dollar old balance."""
+    sup = db.session.get(Supplier, sid)
+    if not sup:
+        abort(404)
+    if not sup.has_usd:
+        sup.has_usd = True
+        log_action("UPDATE", "supplier", resource_id=sid, detail="Opened the USD account of '%s'" % sup.name)
+        db.session.commit()
+        flash("success|" + get_t()["usd.opened"])
+    return redirect(url_for("supplier_reports.detail", sid=sid))
