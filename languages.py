@@ -2265,6 +2265,8 @@ TRANSLATIONS = {
 
         # Roles
         "role.super_admin": "Super admin",
+        "user.you": "vous",
+        "user.super_hint": "Accès complet à tout, sans rôle ni validation. Créé et modifié sur le serveur, pas depuis cette page.",
         "role.user":        "Utilisateur",
 
         # Users admin
@@ -5067,6 +5069,8 @@ TRANSLATIONS = {
         "btn.view": "View",
 
         "role.super_admin": "Super admin",
+        "user.you": "you",
+        "user.super_hint": "Full access to everything, with no role or approval. Made and changed on the server, not from this page.",
         "role.user":        "User",
 
         # Users admin

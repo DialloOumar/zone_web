@@ -614,7 +614,13 @@ def users():
         for u in rows
     }
     archived_count = User.query.filter_by(is_super_admin=False).filter(User.is_active.is_(False)).count()
-    return render_template("admin_users.html", users=rows, assigns=assigns,
+    # The super admins are listed too, first and read-only: whoever holds
+    # full access must be visible to the super admin who looks after users.
+    # They are made and changed on the server, never from this page.
+    supers = (User.query.filter_by(is_super_admin=True)
+              .filter(User.is_active.is_(not show_archived))
+              .order_by(User.id).all())
+    return render_template("admin_users.html", users=rows, supers=supers, assigns=assigns,
                            show_archived=show_archived, archived_count=archived_count)
 
 

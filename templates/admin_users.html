@@ -18,7 +18,7 @@
         </div>
     </div>
 
-    {% if users %}
+    {% if users or supers %}
     <div class="table-wrap"><table class="data-table">
         <thead>
             <tr>
@@ -33,6 +33,23 @@
             </tr>
         </thead>
         <tbody>
+            {# Full-access accounts, first: shown so nobody has it unseen.
+               They are not edited here. #}
+            {% for u in supers %}
+            <tr>
+                <td><strong>{{ u.username }}</strong>{% if u.id == current_user.id %} <span class="muted small">({{ t['user.you'] }})</span>{% endif %}</td>
+                <td class="col-secondary">{% if u.email %}{{ u.email }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                <td>{{ u.full_name }}</td>
+                <td>{% if u.person %}<a href="{{ url_for('staff.profile', pid=u.person.id) }}" class="badge badge--active">{{ t['staff.kind.employee'] }}</a>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                <td class="col-secondary">{% if u.person and u.person.position %}{{ u.person.position.name }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                <td><span class="badge badge--warning" title="{{ t['user.super_hint'] }}">{{ t['role.super_admin'] }}</span></td>
+                <td>
+                    {% if u.is_active %}<span class="badge badge--active">{{ t['user.active'] }}</span>
+                    {% else %}<span class="badge badge--inactive">{{ t['user.inactive'] }}</span>{% endif %}
+                </td>
+                <td></td>
+            </tr>
+            {% endfor %}
             {% for u in users %}
             <tr>
                 <td><strong>{{ u.username }}</strong></td>
