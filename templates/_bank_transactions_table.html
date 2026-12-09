@@ -59,7 +59,7 @@
                 <code {% if code_labels.get(row.ledger_code) %}title="{{ code_labels[row.ledger_code] }}"{% endif %}>{{ row.ledger_code }}</code>
                 {% else %}<span class="muted small">{{ t['ledger.none'] }}</span>{% endif %}
             </td>
-            <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ row.amount | num }} {{ currency }}</td>
+            <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ row.amount | num }} {{ row.account.currency if row.account and row.account.currency else currency }}</td>
             <td class="row-actions">
                 {% if kind == 'charge' and row.photo_key %}{% set purl = photo_url(row.photo_key) %}{% if purl %}
                 <a href="{{ purl }}" target="_blank" rel="noopener" class="btn btn--sm btn--tonal btn--icon"
@@ -119,7 +119,7 @@
             {% elif kind == 'move' %}<span class="chip">{{ t['move.short'] }} → {{ row.to_account.name }}</span>
             {% elif kind == 'till' %}<span class="chip">{{ t['move.short'] }} → {{ t['move.to_till'] }}</span>
             {% else %}<span class="chip">{{ row.payee }}</span>{% endif %}
-            <span class="list-card__amount">{{ row.amount | num }} <span class="muted small">{{ currency }}</span></span>
+            <span class="list-card__amount">{{ row.amount | num }} <span class="muted small">{{ row.account.currency if row.account and row.account.currency else currency }}</span></span>
         </div>
         <div class="list-card__meta">
             <span class="muted small">{{ row.date }}</span>

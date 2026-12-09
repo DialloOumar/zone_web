@@ -19,7 +19,7 @@
             <select id="account_id" name="account_id" required>
                 <option value="" hidden></option>
                 {% for a in accounts %}
-                <option value="{{ a.id }}" {% if a.id == sel_acc %}selected{% endif %}>{{ a.name }}</option>
+                <option value="{{ a.id }}" {% if a.id == sel_acc %}selected{% endif %}>{{ a.name }}{% if a.currency == 'USD' %} (USD){% endif %}</option>
                 {% endfor %}
             </select>
             <label for="account_id">{{ t['bank.account'] }}</label>

@@ -24,7 +24,7 @@
             {% set sel_to = request.form.get('to') or (till if kind == 'till' else (row.to_account_id|string if kind == 'account' else '')) %}
             <select id="to" name="to" required>
                 <option value="" hidden></option>
-                {% if kind != 'account' %}
+                {% if kind != 'account' and till_allowed %}
                 <option value="{{ till }}" {% if sel_to == till %}selected{% endif %}>{{ t['move.to_till'] }}</option>
                 {% endif %}
                 {% if kind != 'till' %}

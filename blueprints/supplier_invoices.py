@@ -206,6 +206,22 @@ def _period_bounds():
             date_to if _valid_date(date_to) else "")
 
 
+def owed_by_supplier():
+    """What each supplier is still owed, in one grouped query: the bills
+    left, the GNF and, apart, the dollars -- never added together."""
+    rows = (db.session.query(
+        SupplierInvoice.supplier_id, SupplierInvoice.currency,
+        db.func.count(SupplierInvoice.id),
+        db.func.coalesce(db.func.sum(SupplierInvoice.amount - _paid_expr()), 0))
+        .group_by(SupplierInvoice.supplier_id, SupplierInvoice.currency).all())
+    owed = {}
+    for sid, cur, n, left in rows:
+        e = owed.setdefault(sid, {"count": 0, "remaining": 0, "usd": 0})
+        e["count"] += int(n)
+        e["usd" if cur == "USD" else "remaining"] += _money(left)
+    return owed
+
+
 def spread(total, owed):
     """Share `total` between bills in proportion to what each still owes,
     in whole units (francs, or cents when given in cents), never more than
@@ -353,7 +369,9 @@ def _read_invoice_form():
         received_on=received_on or None,
         due_date=due_date or None,
         amount=amount,
-        currency="GNF",
+        # GNF, or USD: a dollar bill is owed and paid in dollars, from a
+        # dollar account only. Nothing converts.
+        currency="USD" if request.form.get("currency") == "USD" else "GNF",
         description=(request.form.get("description") or "").strip() or None,
         ledger_code=ledger_code,
     ), None
@@ -473,12 +491,18 @@ def index():
     # the period: it stands apart from "Facturé".
     is_new = db.case((SupplierInvoice.is_opening.is_(True), 0), else_=SupplierInvoice.amount)
     is_old = db.case((SupplierInvoice.is_opening.is_(True), SupplierInvoice.amount), else_=0)
-    sums = q.with_entities(
+    # In GNF; the dollar bills are summed apart, never added to francs.
+    sums = q.filter(SupplierInvoice.currency != "USD").with_entities(
         db.func.coalesce(db.func.sum(is_new), 0),
         db.func.coalesce(db.func.sum(_paid_expr()), 0),
         db.func.coalesce(db.func.sum(is_old), 0),
     ).one()
     billed, paid, opening = _money(sums[0]), _money(sums[1]), _money(sums[2])
+    usd = q.filter(SupplierInvoice.currency == "USD").with_entities(
+        db.func.coalesce(db.func.sum(SupplierInvoice.amount), 0),
+        db.func.coalesce(db.func.sum(_paid_expr()), 0),
+    ).one()
+    usd = dict(billed=_money(usd[0]), paid=_money(usd[1]), remaining=max(_money(usd[0]) - _money(usd[1]), 0))
 
     pagination = q.order_by(SupplierInvoice.date.desc(),
                             SupplierInvoice.id.desc()).paginate(
@@ -495,12 +519,7 @@ def index():
     suppliers = sq.order_by(*_by_kind_then_name()).all()
     # What each supplier is still owed, in one grouped query rather than one
     # per row of the list.
-    owed_rows = (db.session.query(
-        SupplierInvoice.supplier_id,
-        db.func.count(SupplierInvoice.id),
-        db.func.coalesce(db.func.sum(SupplierInvoice.amount - _paid_expr()), 0))
-        .group_by(SupplierInvoice.supplier_id).all())
-    owed = {r[0]: {"count": int(r[1]), "remaining": _money(r[2])} for r in owed_rows}
+    owed = owed_by_supplier()
 
     tab = request.args.get("tab")
     if tab == "fournisseurs":
@@ -536,7 +555,7 @@ def index():
         invoices=pagination.items, pagination=pagination,
         suppliers=suppliers, pickable=active_suppliers(), owed=owed,
         billed=billed, paid=paid, opening=opening, remaining=max(billed + opening - paid, 0),
-        tab=tab, tab_urls=tab_urls, statuses=STATUSES, status=status,
+        usd=usd, tab=tab, tab_urls=tab_urls, statuses=STATUSES, status=status,
         supplier_kinds=SUPPLIER_KINDS, kind=kind,
         date_from=date_from, date_to=date_to, supplier_ids=supplier_ids,
         search=search, today=today,
@@ -585,6 +604,9 @@ def edit(iid):
         data, error = _read_invoice_form()
         if error:
             return _render_invoice_form(inv, error)
+        # Its money is what it was paid in: fixed once something is paid.
+        if inv.payments and data["currency"] != (inv.currency or "GNF"):
+            return _render_invoice_form(inv, t["invoice.err.currency_locked"])
         # Links to machines this user cannot see stay as they were.
         seen = {v.id for v in _accessible_vehicles()}
         data["vehicles"] += [v for v in inv.vehicles if v.id not in seen]
@@ -666,7 +688,9 @@ def _read_charge_form():
     ledger_code, ok = read_code(request.form, allowed=charge_accounts())
     if not ok:
         return None, t["ledger.err.unknown"]
-    return dict(account_id=account_id, date=date_str, amount=amount, currency="GNF",
+    # A charge is in the money of the account it left.
+    return dict(account_id=account_id, date=date_str, amount=amount,
+                currency=db.session.get(CashAccount, account_id).currency or "GNF",
                 method=method, reference=(request.form.get("reference") or "").strip()[:60] or None,
                 payee=payee, description=(request.form.get("description") or "").strip()[:255] or None,
                 ledger_code=ledger_code), None
@@ -680,7 +704,7 @@ def _render_charge_form(row, error=None):
     known = row.account if row is not None else db.session.get(
         CashAccount, request.values.get("account_id", type=int) or 0)
     return render_template(tpl, charge=row, invoice=row, error=error,
-                           accounts=company_accounts(), methods=methods_of(known, BANK_METHODS),
+                           accounts=company_accounts(None), methods=methods_of(known, BANK_METHODS),
                            ledger_accounts=charge_accounts(),
                            today=date.today().isoformat()), status
 
@@ -779,7 +803,7 @@ def _render_payment_form(inv, pay, error=None):
     status = 422 if (error and is_modal_request()) else 200
     return render_template(tpl, invoice=inv, payment=pay, error=error,
                            payment_methods=PAYMENT_METHODS,
-                           accounts=company_accounts(),
+                           accounts=company_accounts(inv.currency or "GNF"),
                            today=date.today().isoformat()), status
 
 
@@ -816,6 +840,9 @@ def _read_payment_form(inv, pay, form=None):
     account_id = form.get("account_id", type=int) or None
     if account_id and not CashAccount.query.filter_by(id=account_id, is_active=True, is_repayable=False).first():
         return None, t.get("caisse.err.unknown_account", "Choisissez un compte actif.")
+    # A dollar bill is paid from a dollar account, a GNF bill from a GNF one.
+    if account_id and (db.session.get(CashAccount, account_id).currency or "GNF") != (inv.currency or "GNF"):
+        return None, t["bill_pay.err.currency"] % {"cur": inv.currency or "GNF"}
     err = method_error(db.session.get(CashAccount, account_id) if account_id else None, method)
     if err:
         return None, err
@@ -1033,12 +1060,7 @@ def suppliers():
     rows = sq.order_by(*_by_kind_then_name()).all()
     owed = {}
     if has_perm("supplier_invoice.view"):
-        owed_rows = (db.session.query(
-            SupplierInvoice.supplier_id,
-            db.func.count(SupplierInvoice.id),
-            db.func.coalesce(db.func.sum(SupplierInvoice.amount - _paid_expr()), 0))
-            .group_by(SupplierInvoice.supplier_id).all())
-        owed = {r[0]: {"count": int(r[1]), "remaining": _money(r[2])} for r in owed_rows}
+        owed = owed_by_supplier()
     return render_template("suppliers.html", suppliers=rows, owed=owed,
                            supplier_kinds=SUPPLIER_KINDS, kind=kind, tab=tab, counts=counts,
                            can_manage=has_perm("supplier_invoice.create") or has_perm("stock.manage"))
@@ -1271,6 +1293,13 @@ def _settle_bills(acc, form):
         return t["bill_pay.err.bill"]
     if len({b.supplier_id for b in bills}) > 1:
         return t["bill_pay.err.one_supplier"]
+    # One money per payment, the account's: dollar bills from a dollar
+    # account, GNF bills from a GNF one.
+    curs = {b.currency or "GNF" for b in bills}
+    if len(curs) > 1:
+        return t["bill_pay.err.mixed"]
+    if curs != {acc.currency or "GNF"}:
+        return t["bill_pay.err.currency"] % {"cur": curs.pop()}
     bills.sort(key=lambda b: (b.due_date or b.date, b.date, b.id))
     owed = sum(b.remaining for b in bills)
     raw = (form.get("amount") or "").strip()
@@ -1314,7 +1343,8 @@ def _render_account_payment_form(acc, error=None):
     from blueprints.expenses import open_invoices
     tpl = "_account_bill_payment_form.html" if is_modal_request() else "account_bill_payment_form.html"
     status = 422 if (error and is_modal_request()) else 200
-    bills = sorted(open_invoices(), key=lambda i: ((i.supplier.name if i.supplier else "").lower(),
+    bills = sorted((i for i in open_invoices(currency=acc.currency or "GNF")),
+                   key=lambda i: ((i.supplier.name if i.supplier else "").lower(),
                                                    i.due_date or i.date, i.date, i.id))
     groups = []
     for b in bills:
@@ -1365,7 +1395,9 @@ def _render_supplier_payment_form(sup, error=None):
     else:
         raw = request.args.get("ids") or ""
         ticked = {int(x) for x in raw.split(",") if x.strip().isdigit()} or {b.id for b in bills}
-    accounts = company_accounts()
+    # Every company account, each marked with its money: the form offers
+    # those in the money of the bills ticked.
+    accounts = company_accounts(None)
     return render_template(tpl, sup=sup, bills=bills, ticked=ticked, error=error,
                            accounts=accounts,
                            account_methods={a.id: methods_of(a, PAYMENT_METHODS) for a in accounts},

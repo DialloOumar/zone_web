@@ -126,10 +126,20 @@ def active_sites():
             .order_by(Site.sort_order, Site.name).all())
 
 
-def active_accounts():
-    """Where the box's money comes from and goes back to."""
-    return (CashAccount.query.filter(CashAccount.is_active.is_(True))
-            .order_by(CashAccount.sort_order, CashAccount.name).all())
+def active_accounts(currency="GNF"):
+    """Where the box's money comes from and goes back to: the accounts in
+    GNF, the box's own money. A dollar account is offered only where dollars
+    may move -- a supplier's dollar bill -- by asking for it (currency="USD",
+    or None for every currency)."""
+    q = CashAccount.query.filter(CashAccount.is_active.is_(True))
+    if currency:
+        q = q.filter(CashAccount.currency == currency)
+    return q.order_by(CashAccount.sort_order, CashAccount.name).all()
+
+
+def _account_used(account_id):
+    from blueprints.accounts import _used_ids
+    return account_id in _used_ids()
 
 
 def method_error(account, method, to_till=False):
@@ -160,18 +170,20 @@ def repayable_accounts():
     return [a for a in active_accounts() if a.is_repayable]
 
 
-def company_accounts():
+def company_accounts(currency="GNF"):
     """The company's own purses: the banks, the mobile-money line. What the
-    Banque page pays from; never one that is owed back."""
-    return [a for a in active_accounts() if not a.is_repayable]
+    Banque page pays from; never one that is owed back. In GNF unless asked
+    otherwise (None: every currency)."""
+    return [a for a in active_accounts(currency) if not a.is_repayable]
 
 
-def open_invoices(current=None):
+def open_invoices(current=None, currency="GNF"):
     """Supplier bills a cost can settle: the ones still owing something, plus
     whichever this cost already settles, so editing a cost that closed a bill
-    does not drop the bill out of its own picker."""
+    does not drop the bill out of its own picker. In GNF by default -- the
+    cash box pays nothing in dollars; `currency` asks for another money."""
     rows = [i for i in SupplierInvoice.query.order_by(SupplierInvoice.date.desc()).all()
-            if i.remaining > 0]
+            if i.remaining > 0 and (i.currency or "GNF") == currency]
     if current is not None and current not in rows:
         rows.insert(0, current)
     return rows
@@ -308,7 +320,8 @@ def _read_expense_form(expense):
     invoice_id = request.form.get("invoice_id", type=int) or None
     if invoice_id:
         inv = db.session.get(SupplierInvoice, invoice_id)
-        if not inv:
+        if not inv or (inv.currency or "GNF") != "GNF":
+            # The box pays in GNF: a dollar bill is paid from a dollar account.
             return None, t["expense.err.invoice"]
         # What is left on the bill, counting every instalment except the one
         # this cost already carries -- otherwise editing a cost downwards
@@ -1145,6 +1158,12 @@ def _save_list_row(model, row, kind):
         # The cashier only ever makes a purse that is owed back.
         row.is_repayable = cashier_only() or request.form.get("is_repayable") is not None
         row.kind = "mobile" if request.form.get("kind") == "mobile" else "bank"
+        # Its money: GNF, or USD for a dollar account. Only a company account
+        # can be in dollars, and only until something has moved on it.
+        cur = "USD" if request.form.get("currency") == "USD" and not row.is_repayable else "GNF"
+        if not creating and row.currency != cur and _account_used(row.id):
+            return t["account.err.currency_locked"]
+        row.currency = cur
         # Its account on the plan: treasury for the company's own purse,
         # a tiers when the money is owed back. Only whoever keeps the
         # accounts changes it; for the others it is left as it is.
@@ -1260,7 +1279,7 @@ def _read_movement_form(kind, movement=None):
 
     account_id = request.form.get("account_id", type=int) or None
     if not account_id or not CashAccount.query.filter_by(
-            id=account_id, is_active=True).first():
+            id=account_id, is_active=True, currency="GNF").first():
         return None, t.get("account.err.required", "Choisissez un compte.")
     # Money from a company account comes in only through Facturation's
     # sending, confirmed on "À régler". An older money-in already written

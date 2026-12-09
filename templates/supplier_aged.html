@@ -37,6 +37,7 @@
         <div class="caisse-balance {% if totals.total > 0 %}stock-negative{% endif %}">
             <span class="caisse-balance__label">{{ t['aged.total'] }}</span>
             <strong>{{ totals.total | num }} {{ currency }}</strong>
+            {% if totals.usd %}<strong>{{ totals.usd.total | num }} USD</strong>{% endif %}
         </div>
     </div>
 

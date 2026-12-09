@@ -99,10 +99,24 @@
         </div>
     </div>
 
-    <div class="field">
-        <input data-money="cents" type="text" inputmode="decimal" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
-               value="{{ request.form.get('amount') or (invoice.amount | money_field if is_edit else '') }}">
-        <label for="amount">{{ t['invoice.amount'] }}</label>
+    {# The money the bill is written in. A dollar bill is paid only from a
+       dollar account; once something is paid on it, it stays as it is. #}
+    {% set sel_cur = request.form.get('currency') or (invoice.currency if is_edit else 'GNF') %}
+    {% set cur_locked = is_edit and invoice.payments %}
+    <div class="form-row">
+        <div class="field">
+            <input data-money="cents" type="text" inputmode="decimal" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
+                   value="{{ request.form.get('amount') or (invoice.amount | money_field if is_edit else '') }}">
+            <label for="amount">{{ t['invoice.amount'] }}</label>
+        </div>
+        <div class="field field--select" style="max-width:140px;">
+            <select id="currency" name="currency" {% if cur_locked %}disabled{% endif %}>
+                <option value="GNF" {% if sel_cur != 'USD' %}selected{% endif %}>GNF</option>
+                <option value="USD" {% if sel_cur == 'USD' %}selected{% endif %}>USD</option>
+            </select>
+            {% if cur_locked %}<input type="hidden" name="currency" value="{{ invoice.currency }}">{% endif %}
+            <label for="currency">{{ t['account.currency'] }} {{ hint('', t['invoice.currency_hint']) }}</label>
+        </div>
     </div>
 
     {{ ledger_picker(ledger_accounts, request.form.get('ledger_code') or (invoice.ledger_code if is_edit else ''), t['ledger.account'], t['ledger.hint']) }}

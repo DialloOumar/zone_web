@@ -58,6 +58,7 @@ def statement(sup):
     rows = []
     for b in bills:
         rows.append(dict(kind="opening" if b.is_opening else "bill", date=b.date, at=b.id, bill=b,
+                         cur=b.currency or "GNF",
                          label=t["opening.title"] if b.is_opening else (b.number or ""),
                          detail=b.description or "", debit=b.amount or 0, credit=0))
     payments = (SupplierPayment.query.join(SupplierInvoice)
@@ -71,6 +72,7 @@ def statement(sup):
     for parts in batches.values():
         first = parts[0]
         rows.append(dict(kind="payment", date=first.date, at=first.id, bill=first.invoice,
+                         cur=(first.invoice.currency if first.invoice else None) or "GNF",
                          label=", ".join((t["opening.title"] if p.invoice.is_opening else (p.invoice.number or p.invoice.date))
                                          for p in parts if p.invoice),
                          detail=_source(first) + (" · " + first.reference if first.reference else ""),
@@ -79,23 +81,31 @@ def statement(sup):
     # app. Then by date, a bill before the payment on it.
     order = {"opening": 0, "bill": 1, "payment": 2}
     rows.sort(key=lambda r: (r["kind"] != "opening", r["date"], order[r["kind"]], r["at"]))
-    owed = 0
+    # What is owed after each line, in that line's money: the dollars run
+    # on their own, never added to the francs.
+    owed = {}
     for r in rows:
-        owed += r["debit"] - r["credit"]
-        r["balance"] = owed
+        owed[r["cur"]] = owed.get(r["cur"], 0) + r["debit"] - r["credit"]
+        r["balance"] = owed[r["cur"]]
     return rows
 
 
 def figures(sup, date_from, date_to, today):
     """The numbers at the top of a supplier's page: owed now, late now, and
     bought and paid over the period."""
-    bills = SupplierInvoice.query.filter_by(supplier_id=sup.id).all()
     within = lambda d: (not date_from or d >= date_from) and (not date_to or d <= date_to)
-    owed = sum(b.remaining for b in bills)
-    late = sum(b.remaining for b in bills if b.remaining > 0 and (b.due_date or b.date) < today)
-    bought = sum(b.amount or 0 for b in bills if not b.is_opening and within(b.date))
-    paid = sum(p.amount or 0 for b in bills for p in b.payments if within(p.date))
-    return dict(owed=owed, late=late, bought=bought, paid=paid)
+
+    def of(bills):
+        return dict(owed=sum(b.remaining for b in bills),
+                    late=sum(b.remaining for b in bills if b.remaining > 0 and (b.due_date or b.date) < today),
+                    bought=sum(b.amount or 0 for b in bills if not b.is_opening and within(b.date)),
+                    paid=sum(p.amount or 0 for b in bills for p in b.payments if within(p.date)))
+    bills = SupplierInvoice.query.filter_by(supplier_id=sup.id).all()
+    # The GNF figures, and the dollar ones apart (None when there are none).
+    out = of([b for b in bills if (b.currency or "GNF") != "USD"])
+    dollars = [b for b in bills if b.currency == "USD"]
+    out["usd"] = of(dollars) if dollars else None
+    return out
 
 
 def _supplier_or_404(sid):
@@ -178,14 +188,21 @@ def aged(supplier_ids=None, kind=""):
         col = next(name for name, lo, hi in BUCKETS
                    if (lo is None and late <= hi) or (hi is None and late >= lo)
                    or (lo is not None and hi is not None and lo <= late <= hi))
-        row = per.setdefault(b.supplier_id, dict(sup=b.supplier, total=0, bills=0,
-                                                 **{name: 0 for name, _, _ in BUCKETS}))
+        cur = b.currency or "GNF"
+        row = per.setdefault((b.supplier_id, cur), dict(sup=b.supplier, cur=cur, total=0, bills=0,
+                                                        **{name: 0 for name, _, _ in BUCKETS}))
         row[col] += left
         row["total"] += left
         row["bills"] += 1
-    rows = sorted(per.values(), key=lambda r: -r["total"])
-    totals = {name: sum(r[name] for r in rows) for name, _, _ in BUCKETS}
-    totals["total"] = sum(r["total"] for r in rows)
+    # The GNF debts first, then the dollar ones; each money totalled apart.
+    rows = sorted(per.values(), key=lambda r: (r["cur"] == "USD", -r["total"]))
+    gnf = [r for r in rows if r["cur"] != "USD"]
+    totals = {name: sum(r[name] for r in gnf) for name, _, _ in BUCKETS}
+    totals["total"] = sum(r["total"] for r in gnf)
+    usd = [r for r in rows if r["cur"] == "USD"]
+    if usd:
+        totals["usd"] = {name: sum(r[name] for r in usd) for name, _, _ in BUCKETS}
+        totals["usd"]["total"] = sum(r["total"] for r in usd)
     return rows, totals
 
 

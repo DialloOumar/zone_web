@@ -60,8 +60,9 @@
                     {% if not s.provides_parts and not s.provides_machines %}<span class="muted">&mdash;</span>{% endif %}
                 </td>
                 <td style="text-align:right; white-space:nowrap;">
-                    {% if o and o.remaining > 0 %}
-                    <strong class="stock-negative">{{ o.remaining | num }} {{ currency }}</strong>
+                    {% if o and (o.remaining > 0 or o.usd > 0) %}
+                    {% if o.remaining > 0 %}<strong class="stock-negative">{{ o.remaining | num }} {{ currency }}</strong>{% endif %}
+                    {% if o.usd > 0 %}<div><strong class="stock-negative">{{ o.usd | num }} USD</strong></div>{% endif %}
                     {% elif o %}<span class="muted">{{ t['invoice.all_settled'] }}</span>
                     {% else %}<span class="muted">&mdash;</span>{% endif %}
                 </td>

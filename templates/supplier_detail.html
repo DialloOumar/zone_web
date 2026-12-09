@@ -27,6 +27,7 @@
         <div class="caisse-balance {% if f.owed > 0 %}stock-negative{% endif %}">
             <span class="caisse-balance__label">{{ t['supplier.owed'] }}</span>
             <strong>{{ f.owed | num }} {{ currency }}</strong>
+            {% if f.usd %}<strong>{{ f.usd.owed | num }} USD</strong>{% endif %}
         </div>
     </div>
 
@@ -41,6 +42,9 @@
             <span class="stat-icon stat-icon--{{ color }} material-symbols-outlined">{{ icon }}</span>
             <div>
                 <div class="stat-value {% if warn %}stock-negative{% endif %}">{{ value | num }}<span class="stat-unit"> {{ currency }}</span></div>
+                {# The same figure in dollars, under it, when he bills in dollars too. #}
+                {% if f.usd %}{% set uv = {'blue': f.usd.owed, 'red': f.usd.late, 'amber': f.usd.bought, 'green': f.usd.paid}[color] %}
+                <div class="stat-value stat-value--sub {% if color == 'red' and uv > 0 %}stock-negative{% endif %}">{{ uv | num }}<span class="stat-unit"> USD</span></div>{% endif %}
                 <div class="stat-label">{{ label }}</div>
             </div>
         </div>
@@ -97,14 +101,14 @@
             {% for b in open_bills %}
             {% set late = (b.due_date or b.date) < today %}
             <tr>
-                {% if can_pay %}<td><input type="checkbox" data-sup-bill value="{{ b.id }}" data-left="{{ b.remaining }}" aria-label="{{ b.number or b.date }}"></td>{% endif %}
+                {% if can_pay %}<td><input type="checkbox" data-sup-bill value="{{ b.id }}" data-left="{{ b.remaining }}" data-cur="{{ b.currency or 'GNF' }}" aria-label="{{ b.number or b.date }}"></td>{% endif %}
                 <td style="white-space:nowrap;">{% if b.is_opening %}<span class="badge badge--info">{{ t['opening.title'] }}</span>{% elif b.number %}{{ b.number }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td>{% if b.description and not b.is_opening %}<span class="cell-clamp" title="{{ b.description }}">{{ b.description }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td style="white-space:nowrap;">{{ b.date|dmy }}</td>
                 <td style="white-space:nowrap;">{% if b.due_date %}{{ b.due_date|dmy }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td style="white-space:nowrap;">{% if late %}<span class="badge badge--critical">{{ t['cpay.status.overdue'] }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{{ b.amount | num }}</td>
-                <td style="text-align:right; white-space:nowrap;"><strong class="stock-negative">{{ b.remaining | num }}</strong></td>
+                <td style="text-align:right; white-space:nowrap;">{{ b.amount | num }}{% if b.currency == 'USD' %} USD{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;"><strong class="stock-negative">{{ b.remaining | num }}{% if b.currency == 'USD' %} USD{% endif %}</strong></td>
                 <td class="row-actions">
                     <a href="{{ url_for('supplier_invoices.payments', iid=b.id) }}" class="btn btn--sm btn--tonal">{{ t['invoice.payments'] }}</a>
                 </td>
@@ -125,11 +129,13 @@
             return n.toLocaleString('fr-FR', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2});
         }
         function refresh() {
-            var ids = [], total = 0, bs = boxes();
-            bs.forEach(function (b) { if (b.checked) { ids.push(b.value); total += parseFloat(b.dataset.left) || 0; } });
+            var ids = [], per = {}, bs = boxes();
+            bs.forEach(function (b) { if (b.checked) { ids.push(b.value); per[b.dataset.cur] = (per[b.dataset.cur] || 0) + (parseFloat(b.dataset.left) || 0); } });
             all.checked = ids.length > 0 && ids.length === bs.length;
             all.indeterminate = ids.length > 0 && ids.length < bs.length;
-            sum.textContent = ids.length ? bar.dataset.lSum.replace('{n}', ids.length).replace('{total}', money(total)) : bar.dataset.lNone;
+            // Each money summed apart: francs and dollars are never added.
+            var total = Object.keys(per).map(function (c) { return money(per[c]) + ' ' + c; }).join(' + ');
+            sum.textContent = ids.length ? bar.dataset.lSum.replace('{n}', ids.length).replace('{total} GNF', total).replace('{total}', total) : bar.dataset.lNone;
             // The form opens with the ticked bills ticked (all of them when none is).
             var url = btn.dataset.base + (ids.length ? '?ids=' + ids.join(',') : '');
             btn.setAttribute('href', url); btn.setAttribute('data-modal-url', url);
@@ -169,9 +175,10 @@
                 {# The bill: its own number, or for a payment the bills it settles. #}
                 <td>{% if r.kind != 'opening' and r.label %}<a href="{{ url_for('supplier_invoices.payments', iid=r.bill.id) }}">{{ r.label }}</a>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td>{% if r.detail %}<span class="cell-clamp" title="{{ r.detail }}">{{ r.detail }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{% if r.debit %}{{ r.debit | num }}{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{% if r.credit %}{{ r.credit | num }}{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;"><strong>{{ r.balance | num }}</strong></td>
+                {% set uc = ' USD' if r.cur == 'USD' else '' %}
+                <td style="text-align:right; white-space:nowrap;">{% if r.debit %}{{ r.debit | num }}{{ uc }}{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;">{% if r.credit %}{{ r.credit | num }}{{ uc }}{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;"><strong>{{ r.balance | num }}{{ uc }}</strong></td>
             </tr>
             {% endfor %}
         </tbody>

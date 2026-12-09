@@ -69,6 +69,11 @@ def _used_ids():
     return used
 
 
+def _cur(row):
+    acc = getattr(row, "account", None)
+    return (acc.currency if acc is not None else None) or "GNF"
+
+
 def _paid_to_suppliers():
     """Per account: what has gone out of it on the Banque page -- bills'
     instalments paid from it, and charges paid straight from it. What the
@@ -119,7 +124,11 @@ def index():
         balances={a.id: balance(a) for a in accounts if not a.is_repayable},
         used=_used_ids(), paid=_paid_to_suppliers(),
         till=till_code(), till_accounts=used_accounts_in((5,)),
-        transactions=transactions, moved=sum(x[1].amount or 0 for x in transactions),
+        transactions=transactions,
+        # What left the accounts, each money summed apart: dollars are never
+        # added to francs.
+        moved=sum(x[1].amount or 0 for x in transactions if _cur(x[1]) == "GNF"),
+        moved_usd=sum(x[1].amount or 0 for x in transactions if _cur(x[1]) == "USD"),
         date_from=date_from, date_to=date_to, search=search,
         code_labels=labels_for(codes))
 
@@ -347,7 +356,8 @@ def detail(aid):
         balance=rows[-1]["balance"] if rows else (acc.opening_balance or 0),
         total_in=sum(r["amount_in"] for r in rows),
         total_out=sum(r["amount_out"] for r in rows),
-        code_labels=labels_for(codes))
+        code_labels=labels_for(codes),
+        currency=acc.currency or "GNF")   # a dollar account is read in dollars
 
 
 @accounts_bp.route("/comptes/<int:aid>/solde-initial", methods=["GET", "POST"])
@@ -413,7 +423,8 @@ def _read_deposit_form():
     ledger_code, ok = read_code(request.form, allowed=deposit_accounts())
     if not ok:
         return None, t["ledger.err.unknown"]
-    return dict(account_id=account_id, date=date_str, amount=amount, currency="GNF",
+    return dict(account_id=account_id, date=date_str, amount=amount,
+                currency=db.session.get(CashAccount, account_id).currency or "GNF",
                 method=method, reference=(request.form.get("reference") or "").strip()[:60] or None,
                 source=source, description=(request.form.get("description") or "").strip()[:255] or None,
                 ledger_code=ledger_code), None
@@ -507,7 +518,13 @@ def _read_move_form():
             return None, t["move.err.to"]
         if dest.id == src.id:
             return None, t["move.err.same"]
+        # Nothing converts: dollars move only to another dollar account.
+        if (dest.currency or "GNF") != (src.currency or "GNF"):
+            return None, t["move.err.currency"]
         to = dest.id
+    elif (src.currency or "GNF") != "GNF":
+        # The cash box holds GNF.
+        return None, t["move.err.till_currency"]
     date_str = (request.form.get("date") or "").strip()
     if not _valid_date(date_str):
         return None, t["fund.err.date"]
@@ -546,7 +563,9 @@ def _sync_fee(row, fee, label):
         charge = BankCharge(created_by=current_user.id)
         db.session.add(charge)
         row.fee_charge = charge
-    charge.account_id, charge.date, charge.amount, charge.currency = row.account_id, row.date, fee, "GNF"
+    charge.account_id, charge.date, charge.amount = row.account_id, row.date, fee
+    src = db.session.get(CashAccount, row.account_id) if row.account_id else None
+    charge.currency = (src.currency if src else None) or "GNF"
     charge.method = row.method if row.method in ("transfer", "cheque", "other") else "transfer"
     charge.reference, charge.payee = row.reference, t["move.fee_payee"]
     charge.description = label
@@ -563,8 +582,11 @@ def _render_move_form(acc, row=None, kind=None, error=None):
         ways += [m for m in methods_of(acc, TRANSFER_METHODS, to_till=True) if m not in ways]
     if kind == "till":
         ways = methods_of(acc, TRANSFER_METHODS, to_till=True)
+    # Only accounts in the same money; a dollar account never feeds the box.
+    accounts = [a for a in _company_accounts() if (a.currency or "GNF") == (acc.currency or "GNF")]
     return render_template(tpl, acc=acc, row=row, kind=kind, invoice=row, error=error,
-                           accounts=_company_accounts(), methods=ways, till=TILL,
+                           accounts=accounts, methods=ways, till=TILL,
+                           till_allowed=(acc.currency or "GNF") == "GNF",
                            today=date.today().isoformat()), status
 
 

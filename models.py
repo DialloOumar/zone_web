@@ -1433,6 +1433,11 @@ class CashAccount(db.Model):
     # or cheque, or a mobile-money line, where it moves only as mobile money.
     # Meaningless on an account that is owed back.
     kind         = db.Column(db.String(10),  nullable=False, default="bank")   # bank | mobile
+    # The money the account holds: GNF, or USD for a dollar account. A
+    # dollar account only ever pays the dollar bills of suppliers, and its
+    # balance is counted in dollars; nothing converts between the two. An
+    # account owed back is always in GNF.
+    currency     = db.Column(db.String(3),   nullable=False, default="GNF", server_default="GNF")
     # The account of the plan this purse is: 571 for the till, a sub-account
     # of 521 per bank, 462 for the boss's own money (owed back, so a tiers,
     # not treasury). Every movement from the purse takes it as counterpart.

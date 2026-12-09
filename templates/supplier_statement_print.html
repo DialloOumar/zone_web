@@ -32,7 +32,7 @@
 </div>
 
 <div class="print-summary">
-    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['supplier.owed'] }}</span><span class="ps-value">{{ f.owed | num }}</span></div>
+    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['supplier.owed'] }}</span><span class="ps-value">{{ f.owed | num }}{% if f.usd %} · {{ f.usd.owed | num }} USD{% endif %}</span></div>
     <div class="print-summary-box ps-purple"><span class="ps-label">{{ t['supplier.late'] }}</span><span class="ps-value">{{ f.late | num }}</span></div>
     <div class="print-summary-box ps-blue"><span class="ps-label">{{ t['supplier.bought_all'] }}</span><span class="ps-value">{{ f.bought | num }}</span></div>
     <div class="print-summary-box ps-green"><span class="ps-label">{{ t['supplier.paid_all'] }}</span><span class="ps-value">{{ f.paid | num }}</span></div>
@@ -54,14 +54,15 @@
             <td>{% if r.kind == 'payment' %}{{ t['supplier.line.payment'] }}{% elif r.kind == 'opening' %}{{ t['opening.title'] }}{% else %}{{ t['supplier.line.bill'] }}{% endif %}
                 {% if r.kind != 'opening' %}{{ r.label }}{% endif %}
                 {% if r.detail %}<div class="muted">{{ r.detail }}</div>{% endif %}</td>
-            <td class="r">{% if r.debit %}{{ r.debit | num }}{% endif %}</td>
-            <td class="r">{% if r.credit %}{{ r.credit | num }}{% endif %}</td>
-            <td class="r owed-col">{{ r.balance | num }}</td>
+            {% set uc = ' USD' if r.cur == 'USD' else '' %}
+            <td class="r">{% if r.debit %}{{ r.debit | num }}{{ uc }}{% endif %}</td>
+            <td class="r">{% if r.credit %}{{ r.credit | num }}{{ uc }}{% endif %}</td>
+            <td class="r owed-col">{{ r.balance | num }}{{ uc }}</td>
         </tr>
         {% endfor %}
         <tr>
             <td colspan="4"><strong>{{ t['supplier.owed_on'] }} {{ today }}</strong></td>
-            <td class="r owed-col">{{ f.owed | num }} {{ currency }}</td>
+            <td class="r owed-col">{{ f.owed | num }} {{ currency }}{% if f.usd %}<br>{{ f.usd.owed | num }} USD{% endif %}</td>
         </tr>
     </tbody>
 </table>

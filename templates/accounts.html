@@ -57,7 +57,7 @@
         <button type="submit" class="btn btn--sm btn--primary">{{ t['entry.filter'] }}</button>
         <a href="{{ url_for('accounts.index', tab='transactions') }}" class="btn btn--sm btn--outlined">{{ t['caisse.all_periods'] }}</a>
     </form>
-    {% if transactions %}<p class="muted small" style="margin:0 0 8px;">{{ t['bank.moved'] }} : <strong>{{ moved | num }} {{ currency }}</strong></p>{% endif %}
+    {% if transactions %}<p class="muted small" style="margin:0 0 8px;">{{ t['bank.moved'] }} : <strong>{{ moved | num }} {{ currency }}</strong>{% if moved_usd %} &middot; <strong>{{ moved_usd | num }} USD</strong>{% endif %}</p>{% endif %}
     {% include "_bank_transactions_table.html" %}
     {% else %}
 
@@ -113,6 +113,7 @@
                     {% else %}<a href="{{ url_for('accounts.detail', aid=r.id) }}"><strong {% if not r.is_active %}class="muted"{% endif %}>{{ r.name }}</strong></a>{% endif %}
                     {% if not r.is_active %}<span class="badge badge--inactive">{{ t['vehicle.inactive'] }}</span>{% endif %}
                     {% if r.is_repayable %}<span class="badge badge--info">{{ t['list.repayable_short'] }}</span>{% endif %}
+                    {% if r.currency == 'USD' %}<span class="badge badge--warning">USD</span>{% endif %}
                 </td>
                 <td class="col-secondary" style="white-space:nowrap;">{% if r.number %}{{ r.number }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 {# The chart's code; its name on the pointer. #}
@@ -120,18 +121,18 @@
                 {% if with_balance %}
                 <td style="text-align:right; white-space:nowrap;">
                     {% if r.id in balances %}
-                    <a href="{{ url_for('accounts.detail', aid=r.id) }}"><strong {% if balances[r.id] < 0 %}class="stock-negative"{% endif %}>{{ balances[r.id] | num }} {{ currency }}</strong></a>
+                    <a href="{{ url_for('accounts.detail', aid=r.id) }}"><strong {% if balances[r.id] < 0 %}class="stock-negative"{% endif %}>{{ balances[r.id] | num }} {{ r.currency or currency }}</strong></a>
                     {% else %}<span class="muted">&mdash;</span>{% endif %}
                 </td>
                 {# What the balance starts from; without it the balance above is
                    only what moved here. #}
                 <td class="col-secondary" style="text-align:right; white-space:nowrap;">
-                    {% if r.opening_date %}{{ (r.opening_balance or 0) | num }} {{ currency }}
+                    {% if r.opening_date %}{{ (r.opening_balance or 0) | num }} {{ r.currency or currency }}
                     {% else %}<span class="muted">{{ t['accounts.opening_missing'] }}</span>{% endif %}
                 </td>
                 {% endif %}
                 <td style="text-align:right; white-space:nowrap;">
-                    {% if p %}<strong>{{ p.total | num }} {{ currency }}</strong>
+                    {% if p %}<strong>{{ p.total | num }} {{ r.currency or currency }}</strong>
                     {% else %}<span class="muted">&mdash;</span>{% endif %}
                 </td>
                 <td class="col-secondary" style="text-align:right;">{% if p %}{{ p.count }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>

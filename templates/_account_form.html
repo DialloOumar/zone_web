@@ -37,10 +37,21 @@
         </select>
         <label for="kind">{{ t['account.kind'] }} {{ hint('', t['account.kind_hint']) }}</label>
     </div>
+    {# Its money: GNF, or dollars for an account in USD. A dollar account
+       pays only the suppliers' dollar bills. #}
+    {% set sel_cur = request.form.get('currency') or (row.currency if is_edit else 'GNF') %}
+    <div class="field field--select" id="currency-field" {% if rep %}hidden{% endif %}>
+        <select id="currency" name="currency">
+            <option value="GNF" {% if sel_cur != 'USD' %}selected{% endif %}>GNF</option>
+            <option value="USD" {% if sel_cur == 'USD' %}selected{% endif %}>USD</option>
+        </select>
+        <label for="currency">{{ t['account.currency'] }} {{ hint('', t['account.currency_hint']) }}</label>
+    </div>
     <script>
     (function () {
-        var box = document.getElementById('is_repayable'), f = document.getElementById('kind-field');
-        if (box && f) box.addEventListener('change', function () { f.hidden = box.checked; });
+        var box = document.getElementById('is_repayable'), f = document.getElementById('kind-field'),
+            c = document.getElementById('currency-field');
+        if (box && f) box.addEventListener('change', function () { f.hidden = box.checked; if (c) c.hidden = box.checked; });
     })();
     </script>
 

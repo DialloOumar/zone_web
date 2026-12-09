@@ -2723,3 +2723,6 @@ a.person-cell:hover strong { text-decoration: underline; }
 .sup-pay-bar__sum { color: var(--md-on-surface-variant); font-size: 0.9rem; }
 .sup-pay-bar.is-on { background: var(--md-secondary-container); }
 .sup-pay-bar.is-on .sup-pay-bar__sum { color: var(--md-on-secondary-container); font-weight: 600; }
+
+/* A dollar figure under its franc one, on a supplier's cards. */
+.stat-value--sub { font-size: 0.95em; opacity: 0.85; }

@@ -41,6 +41,14 @@ STAFF_KINDS = {"avance": "4211", "prime": "4212", "salaire": "422"}
 CODABLE = {"expense", "supplier_invoice", "bank_charge", "client_invoice_line"}
 
 
+
+def _in_usd(account):
+    """A line on a dollar account. The journal is kept in GNF and nothing
+    converts the dollars yet, so what moves in dollars -- a supplier's
+    dollar bill, its payment, the dollar account's own lines -- stays out of
+    it, readable on the account's and the supplier's pages."""
+    return account is not None and getattr(account, "currency", "GNF") == "USD"
+
 def _amount(x):
     """Whole francs as before; a client's amount with cents keeps them."""
     if isinstance(x, Decimal) and x != x.to_integral_value():
@@ -123,12 +131,16 @@ def lines(date_from=None, date_to=None, journal=None):
         # against the bank's.
         for p in within(SupplierPayment.query.filter(SupplierPayment.expense_id.is_(None)), SupplierPayment.date).all():
             inv = p.invoice
+            if inv is not None and inv.currency == "USD":
+                continue   # dollars: kept out of the GNF journal (see _in_usd)
             out.append(_line("banque", "supplier_payment", p, p.date,
                              "Règlement facture" + (" " + inv.number if inv and inv.number else ""),
                              p.amount, debit=p.ledger_code, credit=_purse_code(p.account),
                              piece=inv.number if inv else None, who=inv.supplier.name if inv and inv.supplier else None,
                              method=p.method, reference=p.reference))
         for c in within(BankCharge.query, BankCharge.date).all():
+            if _in_usd(c.account):
+                continue
             out.append(_line("banque", "bank_charge", c, c.date, c.description or c.payee, c.amount,
                              debit=c.ledger_code, credit=_purse_code(c.account),
                              who=c.payee, codable=True, code_side="debit",
@@ -136,6 +148,8 @@ def lines(date_from=None, date_to=None, journal=None):
         # Money moved between company accounts: the one it went to against
         # the one it left.
         for m in within(AccountTransfer.query, AccountTransfer.date).all():
+            if _in_usd(m.account):
+                continue
             out.append(_line("banque", "account_transfer", m, m.date,
                              m.note or "Transfert interne", m.amount,
                              debit=_purse_code(m.to_account), credit=_purse_code(m.account),
@@ -144,6 +158,8 @@ def lines(date_from=None, date_to=None, journal=None):
         # Money put on an account: the account against what the money is --
         # capital, a loan, a partner's money.
         for d in within(AccountDeposit.query, AccountDeposit.date).all():
+            if _in_usd(d.account):
+                continue
             out.append(_line("banque", "account_deposit", d, d.date, d.description or d.source, d.amount,
                              debit=_purse_code(d.account), credit=d.ledger_code,
                              who=d.source, method=d.method, reference=d.reference))
@@ -151,7 +167,8 @@ def lines(date_from=None, date_to=None, journal=None):
     if journal in (None, "achats"):
         # A bill as received: the charge against the supplier's account.
         # An old balance was bought before the books here began: not a purchase.
-        for inv in within(SupplierInvoice.query.filter(SupplierInvoice.is_opening.is_(False)),
+        for inv in within(SupplierInvoice.query.filter(SupplierInvoice.is_opening.is_(False),
+                                                       SupplierInvoice.currency != "USD"),
                           SupplierInvoice.date).all():
             out.append(_line("achats", "supplier_invoice", inv, inv.date, inv.description or "Facture fournisseur",
                              inv.amount, debit=inv.ledger_code,

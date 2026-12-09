@@ -1130,7 +1130,9 @@ def _read_payment_form(inv, pay, form=None):
     if method not in PAYMENT_METHODS:
         return None, t["invoice.err.method"]
     account_id = form.get("account_id", type=int) or None
-    if account_id and not CashAccount.query.filter_by(id=account_id, is_active=True).first():
+    # A client's payment lands on a GNF account: the dollar accounts pay
+    # only the suppliers' dollar bills.
+    if account_id and not CashAccount.query.filter_by(id=account_id, is_active=True, currency="GNF").first():
         return None, t.get("caisse.err.unknown_account", "Choisissez un compte actif.")
     # Money that did not come in cash landed on an account, and that
     # account's balance counts on knowing which. Cash may go to the box,

@@ -629,7 +629,7 @@ def _validated_or_404(month):
 
 
 def _company_bank_accounts():
-    return (CashAccount.query.filter_by(is_active=True, is_repayable=False, kind="bank")
+    return (CashAccount.query.filter_by(is_active=True, is_repayable=False, kind="bank", currency="GNF")
             .order_by(CashAccount.sort_order, CashAccount.name).all())
 
 
