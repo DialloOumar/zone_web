@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ t['bill_pay.title_sup'] }}{% endblock %}
+{% block page_title %}{{ t['bill_pay.title_sup'] }} — {{ sup.name }}{% endblock %}
+{% block content %}
+<section class="card" style="max-width: 680px;">{% include "_supplier_payment_form.html" %}</section>
+{% endblock %}

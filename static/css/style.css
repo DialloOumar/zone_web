@@ -2716,3 +2716,10 @@ a.person-cell:hover strong { text-decoration: underline; }
                     border-radius: var(--shape-md); box-shadow: var(--elev-2); }
 .po-reject__panel textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--md-outline);
                              border-radius: 8px; font: inherit; background: var(--md-surface); color: var(--md-on-surface); }
+
+/* A supplier's bills to pay: what is ticked, and the one button settling it. */
+.sup-pay-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin: 0 0 10px; padding: 8px 12px; border-radius: var(--shape-sm); background: var(--md-surface-container); }
+.sup-pay-bar__sum { color: var(--md-on-surface-variant); font-size: 0.9rem; }
+.sup-pay-bar.is-on { background: var(--md-secondary-container); }
+.sup-pay-bar.is-on .sup-pay-bar__sum { color: var(--md-on-secondary-container); font-weight: 600; }

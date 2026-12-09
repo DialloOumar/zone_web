@@ -1256,6 +1256,58 @@ def supplier_opening(sid):
 
 # ── Paying bills from an account's page ─────────────────────────────────────
 
+def _settle_bills(acc, form):
+    """One payment from `acc` settling the bills ticked on `form`, all of
+    one supplier. Each bill gets its own instalment; when there are several
+    they share a mark, so the account shows them as the one line the bank
+    statement shows. Left empty, the amount settles every ticked bill; a
+    smaller one is shared between them in proportion to what each still
+    owes, and no bill ever gets more than it owes. Commits and flashes on
+    success; returns an error message otherwise, with nothing written."""
+    t = get_t()
+    ids = [int(x) for x in form.getlist("invoice_ids") if x.isdigit()]
+    bills = [b for b in (db.session.get(SupplierInvoice, i) for i in ids) if b is not None]
+    if not bills or any(b.remaining <= 0 for b in bills):
+        return t["bill_pay.err.bill"]
+    if len({b.supplier_id for b in bills}) > 1:
+        return t["bill_pay.err.one_supplier"]
+    bills.sort(key=lambda b: (b.due_date or b.date, b.date, b.id))
+    owed = sum(b.remaining for b in bills)
+    raw = (form.get("amount") or "").strip()
+    if raw:
+        total, error = _amount(raw, t, cents=True)
+        if error or total <= 0:
+            return error or t["invoice.err.amount"]
+        if total > owed:
+            return t["bill_pay.err.over"] % {"owed": _num(owed)}
+    else:
+        total = owed
+    batch = uuid.uuid4().hex if len(bills) > 1 else None
+    made = []
+    # Shared in cents, so a bill owing 1 500 000,50 can be paid to the cent.
+    in_cents = spread(int(round(Decimal(total) * 100)), [int(round(Decimal(b.remaining) * 100)) for b in bills])
+    for b, part in zip(bills, (Decimal(c) / 100 for c in in_cents)):
+        if part <= 0:
+            continue
+        sub = form.copy()
+        sub["account_id"], sub["amount"] = str(acc.id), str(part)
+        data, error = _read_payment_form(b, None, sub)
+        if error:
+            db.session.rollback()
+            return error
+        pay = SupplierPayment(invoice_id=b.id, created_by=current_user.id, batch=batch, **data)
+        pay.ledger_code = b.supplier.ledger_code if b.supplier else None
+        db.session.add(pay)
+        made.append((b.id, part))
+    log_action("CREATE", "supplier_payment", resource_id=bills[0].supplier_id,
+               detail="Paid %s GNF from account #%s on %s" % (
+                   total, acc.id, ", ".join("bill #%s: %s" % m for m in made)))
+    db.session.commit()
+    flash("success|" + (t["bill_pay.saved_many"] % {"n": len(made)} if len(made) > 1
+                        else t["invoice.payment_saved"]))
+    return None
+
+
 def _render_account_payment_form(acc, error=None):
     """The bills still owed, grouped by supplier, to tick the ones a single
     transfer settles."""
@@ -1290,48 +1342,59 @@ def account_payment(aid):
     acc = db.session.get(CashAccount, aid)
     if not acc or acc.is_repayable:
         abort(404)
-    t = get_t()
     if request.method == "POST":
-        ids = [int(x) for x in request.form.getlist("invoice_ids") if x.isdigit()]
-        bills = [b for b in (db.session.get(SupplierInvoice, i) for i in ids) if b is not None]
-        if not bills or any(b.remaining <= 0 for b in bills):
-            return _render_account_payment_form(acc, t["bill_pay.err.bill"])
-        if len({b.supplier_id for b in bills}) > 1:
-            return _render_account_payment_form(acc, t["bill_pay.err.one_supplier"])
-        bills.sort(key=lambda b: (b.due_date or b.date, b.date, b.id))
-        owed = sum(b.remaining for b in bills)
-        raw = (request.form.get("amount") or "").strip()
-        if raw:
-            total, error = _amount(raw, t, cents=True)
-            if error or total <= 0:
-                return _render_account_payment_form(acc, error or t["invoice.err.amount"])
-            if total > owed:
-                return _render_account_payment_form(acc, t["bill_pay.err.over"] % {
-                    "owed": _num(owed)})
-        else:
-            total = owed
-        batch = uuid.uuid4().hex if len(bills) > 1 else None
-        made = []
-        # Shared in cents, so a bill owing 1 500 000,50 can be paid to the cent.
-        in_cents = spread(int(round(Decimal(total) * 100)), [int(round(Decimal(b.remaining) * 100)) for b in bills])
-        for b, part in zip(bills, (Decimal(c) / 100 for c in in_cents)):
-            if part <= 0:
-                continue
-            form = request.form.copy()
-            form["account_id"], form["amount"] = str(acc.id), str(part)
-            data, error = _read_payment_form(b, None, form)
-            if error:
-                db.session.rollback()
-                return _render_account_payment_form(acc, error)
-            pay = SupplierPayment(invoice_id=b.id, created_by=current_user.id, batch=batch, **data)
-            pay.ledger_code = b.supplier.ledger_code if b.supplier else None
-            db.session.add(pay)
-            made.append((b.id, part))
-        log_action("CREATE", "supplier_payment", resource_id=bills[0].supplier_id,
-                   detail="Paid %s GNF from account #%s on %s" % (
-                       total, acc.id, ", ".join("bill #%s: %s" % m for m in made)))
-        db.session.commit()
-        flash("success|" + (t["bill_pay.saved_many"] % {"n": len(made)} if len(made) > 1
-                            else t["invoice.payment_saved"]))
+        error = _settle_bills(acc, request.form)
+        if error:
+            return _render_account_payment_form(acc, error)
         return modal_ok() if is_modal_request() else redirect(url_for("accounts.detail", aid=acc.id))
     return _render_account_payment_form(acc)
+
+
+# ── Settling several bills from the supplier's page ─────────────────────────
+
+
+def _render_supplier_payment_form(sup, error=None):
+    """The supplier's bills still owed, the ones picked on his page ticked,
+    and the company account the payment leaves from."""
+    tpl = "_supplier_payment_form.html" if is_modal_request() else "supplier_payment_form.html"
+    status = 422 if (error and is_modal_request()) else 200
+    bills = sorted((b for b in SupplierInvoice.query.filter_by(supplier_id=sup.id).all() if b.remaining > 0),
+                   key=lambda b: (b.due_date or b.date, b.date, b.id))
+    if request.method == "POST":
+        ticked = {int(x) for x in request.form.getlist("invoice_ids") if x.isdigit()}
+    else:
+        raw = request.args.get("ids") or ""
+        ticked = {int(x) for x in raw.split(",") if x.strip().isdigit()} or {b.id for b in bills}
+    accounts = company_accounts()
+    return render_template(tpl, sup=sup, bills=bills, ticked=ticked, error=error,
+                           accounts=accounts,
+                           account_methods={a.id: methods_of(a, PAYMENT_METHODS) for a in accounts},
+                           payment_methods=PAYMENT_METHODS,
+                           today=date.today().isoformat()), status
+
+
+@supplier_invoices_bp.route("/fournisseurs/<int:sid>/regler", methods=["GET", "POST"])
+@login_required
+@require_perm("supplier_invoice.edit")
+def supplier_payment(sid):
+    """One payment settling one or several of this supplier's bills, from
+    one of the company's accounts -- the same as from the account's page,
+    started from the supplier's. What the cash box pays is entered on the
+    Dépenses page, as ever."""
+    sup = db.session.get(Supplier, sid)
+    if not sup:
+        abort(404)
+    t = get_t()
+    if request.method == "POST":
+        acc = db.session.get(CashAccount, request.form.get("account_id", type=int) or 0)
+        if not acc or acc.is_repayable or not acc.is_active:
+            return _render_supplier_payment_form(sup, t["bill_pay.err.account"])
+        ids = {int(x) for x in request.form.getlist("invoice_ids") if x.isdigit()}
+        if any((b := db.session.get(SupplierInvoice, i)) is None or b.supplier_id != sup.id for i in ids):
+            return _render_supplier_payment_form(sup, t["bill_pay.err.one_supplier"])
+        error = _settle_bills(acc, request.form)
+        if error:
+            return _render_supplier_payment_form(sup, error)
+        return modal_ok() if is_modal_request() else redirect(
+            url_for("supplier_reports.detail", sid=sup.id, tab="a_payer"))
+    return _render_supplier_payment_form(sup)

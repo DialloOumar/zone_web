@@ -1,0 +1,125 @@
+{% from "_hint.html" import hint with context %}
+{# One payment from a company account settling one or several of this
+   supplier's bills. The bills picked on his page come ticked; the total
+   follows what is ticked. #}
+{% if error %}<div class="alert alert--error">{{ error }}</div>{% endif %}
+<form method="post" class="entry-form" data-modal-form data-sup-pay
+      data-l-sum="{{ t['bill_pay.sum'] }}" data-l-none="{{ t['bill_pay.sum_none'] }}"
+      action="{{ url_for('supplier_invoices.supplier_payment', sid=sup.id) }}">
+    {% if not bills %}
+    <p class="muted">{{ t['supplier.nothing_due'] }}</p>
+    {% elif not accounts %}
+    <p class="muted">{{ t['bill_pay.no_account'] }}</p>
+    {% else %}
+    <div class="bill-pick">
+        <fieldset class="bill-pick__group">
+            <legend>
+                <label class="bill-pick__all">
+                    <input type="checkbox" data-bill-all>
+                    <span><span class="muted small">{{ sup.code }}</span> {{ sup.name }}</span>
+                </label>
+                <span class="muted small">&middot; {{ t['bill_pay.all'] }}</span>
+            </legend>
+            {% for b in bills %}
+            {% set late = b.due_date and b.due_date < today %}
+            <label class="bill-pick__row {% if late %}bill-pick__row--late{% endif %}">
+                <input type="checkbox" name="invoice_ids" value="{{ b.id }}" data-left="{{ b.remaining }}" {% if b.id in ticked %}checked{% endif %}>
+                <span class="bill-pick__what">
+                    {% if b.is_opening %}{{ t['opening.title'] }}{% elif b.number %}{{ t['invoice.number_short'] }} {{ b.number }}{% else %}{{ b.date|dmy }}{% endif %}
+                    <span class="muted small">{{ b.date|dmy }}{% if b.due_date %} &middot; {{ t['invoice.due_short'] }} {{ b.due_date|dmy }}{% endif %}
+                        {% if late %}<span class="badge badge--critical">{{ t['cpay.status.overdue'] }}</span>{% endif %}</span>
+                </span>
+                <strong class="bill-pick__left">{{ b.remaining | num }}</strong>
+            </label>
+            {% endfor %}
+        </fieldset>
+    </div>
+    <p class="bill-pick__sum" data-bill-sum></p>
+
+    <div class="form-row">
+        <div class="field field--select">
+            {% set sel_a = request.form.get('account_id')|int(0) or (accounts[0].id if accounts|length == 1 else 0) %}
+            <select id="account_id" name="account_id" required>
+                <option value="" hidden></option>
+                {% for a in accounts %}
+                <option value="{{ a.id }}" data-methods="{{ account_methods[a.id] | join(',') }}" {% if a.id == sel_a %}selected{% endif %}>{{ a.name }}</option>
+                {% endfor %}
+            </select>
+            <label for="account_id">{{ t['bill_pay.from_account'] }}</label>
+        </div>
+        <div class="field field--select">
+            {% set sel_m = request.form.get('method') or 'transfer' %}
+            <select id="method" name="method" required>
+                {% for m in payment_methods %}
+                <option value="{{ m }}" {% if m == sel_m %}selected{% endif %}>{{ t['pay.' + m] }}</option>
+                {% endfor %}
+            </select>
+            <label for="method">{{ t['bank.method'] }}</label>
+        </div>
+    </div>
+
+    <div class="form-row">
+        <div class="field">
+            <input type="date" id="date" name="date" placeholder=" " required value="{{ request.form.get('date') or today }}">
+            <label for="date">{{ t['invoice.paid_date'] }}</label>
+        </div>
+        <div class="field">
+            <input data-money="cents" type="text" inputmode="decimal" id="amount" name="amount" placeholder="{{ t['bill_pay.all_left'] }}"
+                   value="{{ request.form.get('amount') or '' }}">
+            <label for="amount">{{ t['invoice.amount'] }} {{ hint('', t['bill_pay.amount_hint']) }}</label>
+        </div>
+    </div>
+    <div class="field">
+        <input type="text" id="reference" name="reference" placeholder=" " maxlength="60" value="{{ request.form.get('reference') or '' }}">
+        <label for="reference">{{ t['bank.reference'] }}</label>
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+        {% if bills and accounts %}
+        <button type="submit" class="btn btn--primary">
+            <span class="material-symbols-outlined">save</span> {{ t['bill_pay.pay'] }}
+        </button>
+        {% endif %}
+        <a href="{{ url_for('supplier_reports.detail', sid=sup.id, tab='a_payer') }}" class="btn btn--outlined" data-modal-cancel>{{ t['btn.cancel'] }}</a>
+    </div>
+
+    <script>
+    (function () {
+        var form = document.querySelector('form[data-sup-pay]:not([data-ready])');
+        if (!form) return;
+        form.setAttribute('data-ready', '');
+        var sum = form.querySelector('[data-bill-sum]'), all = form.querySelector('[data-bill-all]');
+        if (!sum) return;
+        function money(n) {
+            n = Math.round(n * 100) / 100;
+            return n.toLocaleString('fr-FR', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2});
+        }
+        function boxes() { return form.querySelectorAll('input[name="invoice_ids"]'); }
+        function refresh() {
+            var n = 0, total = 0, on = 0, bs = boxes();
+            bs.forEach(function (b) { if (b.checked) { n += 1; on += 1; total += parseFloat(b.dataset.left) || 0; } });
+            all.checked = on > 0 && on === bs.length;
+            all.indeterminate = on > 0 && on < bs.length;
+            sum.textContent = n ? form.dataset.lSum.replace('{n}', n).replace('{total}', money(total)) : form.dataset.lNone;
+        }
+        // The ways of paying follow the account: a bank by transfer or
+        // cheque, a mobile-money line as mobile money.
+        var acc = form.querySelector('#account_id'), meth = form.querySelector('#method');
+        function methods() {
+            var op = acc.options[acc.selectedIndex], ok = op && op.dataset.methods ? op.dataset.methods.split(',') : null;
+            Array.prototype.forEach.call(meth.options, function (o) { o.hidden = o.disabled = !!(ok && ok.indexOf(o.value) < 0); });
+            if (meth.selectedOptions[0] && meth.selectedOptions[0].disabled) {
+                var first = Array.prototype.find.call(meth.options, function (o) { return !o.disabled; });
+                if (first) meth.value = first.value;
+            }
+        }
+        acc.addEventListener('change', methods); methods();
+        form.addEventListener('change', function (e) {
+            if (e.target === all) boxes().forEach(function (b) { b.checked = all.checked; });
+            refresh();
+        });
+        refresh();
+    })();
+    </script>
+</form>

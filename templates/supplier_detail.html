@@ -69,8 +69,21 @@
     {% include "_supplier_machines_tab.html" %}
     {% elif tab == 'a_payer' %}
     {% if open_bills %}
-    <div class="table-wrap"><table class="data-table">
+    {# Tick the bills one payment settles, then settle them together. #}
+    {% set can_pay = has_perm('supplier_invoice.edit') %}
+    {% if can_pay %}
+    <div class="sup-pay-bar" data-sup-pay-bar data-l-sum="{{ t['bill_pay.sum'] }}" data-l-none="{{ t['bill_pay.sum_none'] }}">
+        <span class="sup-pay-bar__sum" data-sup-sum></span>
+        <a href="{{ url_for('supplier_invoices.supplier_payment', sid=sup.id) }}" class="btn btn--primary btn--sm" data-sup-pay-btn
+           data-base="{{ url_for('supplier_invoices.supplier_payment', sid=sup.id) }}"
+           data-modal-url="{{ url_for('supplier_invoices.supplier_payment', sid=sup.id) }}" data-modal-title="{{ t['bill_pay.title_sup'] }}">
+            <span class="material-symbols-outlined">payments</span> {{ t['bill_pay.pay_selected'] }}
+        </a>
+    </div>
+    {% endif %}
+    <div class="table-wrap"><table class="data-table" data-sup-bills>
         <thead><tr>
+            {% if can_pay %}<th style="width:36px;"><input type="checkbox" data-sup-all aria-label="{{ t['bill_pay.all'] }}"></th>{% endif %}
             <th>{{ t['invoice.number_short'] }}</th>
             <th>{{ t['invoice.object'] }}</th>
             <th>{{ t['bank.date'] }}</th>
@@ -84,6 +97,7 @@
             {% for b in open_bills %}
             {% set late = (b.due_date or b.date) < today %}
             <tr>
+                {% if can_pay %}<td><input type="checkbox" data-sup-bill value="{{ b.id }}" data-left="{{ b.remaining }}" aria-label="{{ b.number or b.date }}"></td>{% endif %}
                 <td style="white-space:nowrap;">{% if b.is_opening %}<span class="badge badge--info">{{ t['opening.title'] }}</span>{% elif b.number %}{{ b.number }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td>{% if b.description and not b.is_opening %}<span class="cell-clamp" title="{{ b.description }}">{{ b.description }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td style="white-space:nowrap;">{{ b.date|dmy }}</td>
@@ -98,6 +112,35 @@
             {% endfor %}
         </tbody>
     </table></div>
+    {% if can_pay %}
+    <p class="muted small" style="margin-top:8px;">{{ t['bill_pay.cash_note'] }}</p>
+    <script>
+    (function () {
+        var bar = document.querySelector('[data-sup-pay-bar]'); if (!bar) return;
+        var table = document.querySelector('[data-sup-bills]'), all = table.querySelector('[data-sup-all]'),
+            btn = bar.querySelector('[data-sup-pay-btn]'), sum = bar.querySelector('[data-sup-sum]');
+        function boxes() { return table.querySelectorAll('[data-sup-bill]'); }
+        function money(n) {
+            n = Math.round(n * 100) / 100;
+            return n.toLocaleString('fr-FR', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2});
+        }
+        function refresh() {
+            var ids = [], total = 0, bs = boxes();
+            bs.forEach(function (b) { if (b.checked) { ids.push(b.value); total += parseFloat(b.dataset.left) || 0; } });
+            all.checked = ids.length > 0 && ids.length === bs.length;
+            all.indeterminate = ids.length > 0 && ids.length < bs.length;
+            sum.textContent = ids.length ? bar.dataset.lSum.replace('{n}', ids.length).replace('{total}', money(total)) : bar.dataset.lNone;
+            // The form opens with the ticked bills ticked (all of them when none is).
+            var url = btn.dataset.base + (ids.length ? '?ids=' + ids.join(',') : '');
+            btn.setAttribute('href', url); btn.setAttribute('data-modal-url', url);
+            bar.classList.toggle('is-on', ids.length > 0);
+        }
+        all.addEventListener('change', function () { boxes().forEach(function (b) { b.checked = all.checked; }); refresh(); });
+        table.addEventListener('change', function (e) { if (e.target.matches('[data-sup-bill]')) refresh(); });
+        refresh();
+    })();
+    </script>
+    {% endif %}
     {% else %}
     <div class="empty-state"><span class="material-symbols-outlined">task_alt</span><p>{{ t['supplier.nothing_due'] }}</p></div>
     {% endif %}
