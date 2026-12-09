@@ -614,13 +614,14 @@ def users():
         for u in rows
     }
     archived_count = User.query.filter_by(is_super_admin=False).filter(User.is_active.is_(False)).count()
-    # The super admins are listed too, first and read-only: whoever holds
-    # full access must be visible to the super admin who looks after users.
-    # They are made and changed on the server, never from this page.
+    # The super admins are listed too, first: whoever holds full access must
+    # be visible. Only the principal (the first one made) manages the others.
     supers = (User.query.filter_by(is_super_admin=True)
               .filter(User.is_active.is_(not show_archived))
               .order_by(User.id).all())
     return render_template("admin_users.html", users=rows, supers=supers, assigns=assigns,
+                           principal_id=(principal_super_admin().id if supers else None),
+                           i_am_principal=is_principal(),
                            show_archived=show_archived, archived_count=archived_count)
 
 
@@ -698,9 +699,26 @@ def user_new():
     return render_template(tpl, error=None, people=_free_people())
 
 
+def principal_super_admin():
+    """The first super admin ever made: the owner of the platform. He alone
+    manages the other super admins; nobody manages him from the app."""
+    return User.query.filter_by(is_super_admin=True).order_by(User.id).first()
+
+
+def is_principal(user=None):
+    user = user or current_user
+    p = principal_super_admin()
+    return bool(p and user.is_authenticated and p.id == user.id)
+
+
 def _get_managed_user(user_id):
+    """A login the current super admin may change: any ordinary user, and --
+    for the principal super admin only -- another super admin. Nobody changes
+    his own super admin account or the principal's from here."""
     user = db.session.get(User, user_id)
-    if not user or user.is_super_admin:
+    if not user:
+        abort(404)
+    if user.is_super_admin and (not is_principal() or user.id == current_user.id):
         abort(404)
     return user
 
@@ -734,6 +752,8 @@ def user_edit(user_id):
             user.phone = phone
             user.staff_id = person.id if person else None
             user.is_active = request.form.get("is_active") is not None
+            if not user.is_active and user.is_super_admin:
+                user.is_super_admin = False   # as when archived from the list
             log_action("UPDATE", "user", resource_id=user.id, detail="Updated user '%s'" % username)
             db.session.commit()
             flash("success|" + t.get("user.updated", "Utilisateur mis a jour."))
@@ -812,6 +832,25 @@ def user_unassign(user_id):
     return redirect(url_for("admin.user_edit", user_id=user.id))
 
 
+@admin_bp.route("/users/<int:user_id>/demote", methods=["POST"])
+@login_required
+@super_admin_required
+def user_demote(user_id):
+    """The principal takes full access away from another super admin: the
+    account becomes an ordinary login, with no access until a role is given
+    on a fleet. Its history stays."""
+    user = _get_managed_user(user_id)
+    t = get_t()
+    if not user.is_super_admin:
+        return redirect(url_for("admin.user_edit", user_id=user.id))
+    user.is_super_admin = False
+    log_action("UPDATE", "user", resource_id=user.id,
+               detail="Removed super admin from '%s'" % user.username)
+    db.session.commit()
+    flash("success|" + t["user.demoted"])
+    return redirect(url_for("admin.user_edit", user_id=user.id))
+
+
 @admin_bp.route("/users/<int:user_id>/delete", methods=["POST"])
 @login_required
 @super_admin_required
@@ -820,6 +859,12 @@ def user_delete(user_id):
     user = _get_managed_user(user_id)
     t = get_t()
     user.is_active = False
+    # An archived super admin is no super admin any more: reactivated one
+    # day, it comes back as an ordinary login, with no access until a role.
+    if user.is_super_admin:
+        user.is_super_admin = False
+        log_action("UPDATE", "user", resource_id=user_id,
+                   detail="Removed super admin from '%s'" % user.username)
     log_action("ARCHIVE", "user", resource_id=user_id, detail="Archived user '%s'" % user.username)
     db.session.commit()
     flash("success|" + t.get("user.archived", "Utilisateur archivé."))

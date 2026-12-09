@@ -2266,7 +2266,12 @@ TRANSLATIONS = {
         # Roles
         "role.super_admin": "Super admin",
         "user.you": "vous",
-        "user.super_hint": "Accès complet à tout, sans rôle ni validation. Créé et modifié sur le serveur, pas depuis cette page.",
+        "user.principal": "principal",
+        "user.demote": "Retirer le super admin",
+        "user.demote_confirm": "Ce compte perd l'accès complet et devient un utilisateur ordinaire, sans accès tant qu'un rôle ne lui est pas donné sur une flotte. Son historique reste.",
+        "user.demoted": "Super admin retiré : donnez-lui un rôle sur une flotte, ou archivez le compte.",
+        "user.is_super_note": "Ce compte est super admin : accès complet, sans rôle ni validation.",
+        "user.super_hint": "Accès complet à tout, sans rôle ni validation. Seul le super admin principal peut le modifier, lui retirer le super admin ou l'archiver.",
         "role.user":        "Utilisateur",
 
         # Users admin
@@ -5070,7 +5075,12 @@ TRANSLATIONS = {
 
         "role.super_admin": "Super admin",
         "user.you": "you",
-        "user.super_hint": "Full access to everything, with no role or approval. Made and changed on the server, not from this page.",
+        "user.principal": "principal",
+        "user.demote": "Remove super admin",
+        "user.demote_confirm": "This account loses full access and becomes an ordinary user, with no access until it is given a role on a fleet. Its history stays.",
+        "user.demoted": "Super admin removed: give it a role on a fleet, or archive the account.",
+        "user.is_super_note": "This account is a super admin: full access, with no role or approval.",
+        "user.super_hint": "Full access to everything, with no role or approval. Only the principal super admin can change it, remove its super admin or archive it.",
         "role.user":        "User",
 
         # Users admin

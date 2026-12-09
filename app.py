@@ -61,7 +61,9 @@ login_manager.login_message = None
 
 @login_manager.user_loader
 def _load_user(user_id):
-    return db.session.get(User, int(user_id))
+    # An archived login is out at its next click, even with a session open.
+    user = db.session.get(User, int(user_id))
+    return user if user is not None and user.is_active else None
 
 
 # ── i18n helper ──────────────────────────────────────────────────────────────

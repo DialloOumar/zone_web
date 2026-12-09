@@ -8,6 +8,15 @@
     <div class="card-header"><h2>{{ t['user.basic_info'] }}</h2>
         <a data-back href="{{ url_for('admin.users') }}" class="btn btn--sm btn--outlined">{{ t['btn.back'] }}</a>
     </div>
+    {% if user.is_super_admin %}
+    <div class="alert alert--warning" style="display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+        <span>{{ t['user.is_super_note'] }}</span>
+        <form method="post" action="{{ url_for('admin.user_demote', user_id=user.id) }}"
+              data-confirm="{{ t['user.demote_confirm'] }}" data-confirm-title="{{ t['user.demote'] }}" data-confirm-ok="{{ t['user.demote'] }}">
+            <button type="submit" class="btn btn--sm btn--primary">{{ t['user.demote'] }}</button>
+        </form>
+    </div>
+    {% endif %}
     <form method="post" action="{{ url_for('admin.user_edit', user_id=user.id) }}" class="entry-form">
         {% set sel_person = (request.form.get('staff_id')|int(0)) if request.method == 'POST' else (user.staff_id or 0) %}
     {% set picked = (people|selectattr('id', 'equalto', sel_person)|list|first) if sel_person else none %}
