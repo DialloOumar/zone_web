@@ -60,7 +60,7 @@
                 <span class="material-symbols-outlined">payments</span> {{ t['bill_pay.title'] }}
             </a>
             {% endif %}
-            {% if has_perm('invoicing.manage') and acc.currency != 'USD' %}
+            {% if has_perm('invoicing.manage') %}
             <a href="{{ url_for('invoicing.account_receipt', aid=acc.id) }}" class="fab"
                data-modal-url="{{ url_for('invoicing.account_receipt', aid=acc.id) }}"
                data-modal-title="{{ t['receipt.title'] }}">

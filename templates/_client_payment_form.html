@@ -8,11 +8,13 @@
     <span class="muted small">&middot;</span>
     {{ invoice.client.name }}
     <span class="muted small">&middot;</span>
-    {{ t['cinv.total'] }} <strong>{{ invoice.total | num }} {{ currency }}</strong>
+    {% set ic = invoice.owed_currency if invoice.owed_currency == 'USD' else currency %}
+    {{ t['cinv.total'] }} <strong>{{ invoice.owed_total | num }} {{ ic }}</strong>
     {% if invoice.remaining > 0 %}
     <span class="muted small">&middot;</span>
-    {{ t['cpay.remaining'] }} <strong class="stock-negative">{{ invoice.remaining | num }}</strong>
+    {{ t['cpay.remaining'] }} <strong class="stock-negative">{{ invoice.remaining | num }} {{ ic }}</strong>
     {% endif %}
+    {% if invoice.owed_currency == 'USD' %}<div class="muted small">{{ t['cpay.usd_note'] }}</div>{% endif %}
 </div>
 
 <form method="post" class="entry-form" data-modal-form

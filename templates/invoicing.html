@@ -55,6 +55,7 @@
             <div class="caisse-balance {% if remaining > 0 %}stock-negative{% endif %}">
                 <span class="caisse-balance__label">{{ t['cpay.remaining_total'] }}</span>
                 <strong>{{ remaining | num }} {{ currency }}</strong>
+                {% if usd and usd.remaining %}<strong>{{ usd.remaining | num }} USD</strong>{% endif %}
             </div>
         </div>
         <div class="tab-bar__actions">
@@ -127,6 +128,14 @@
         <span class="muted small">&middot;</span>
         {{ t['cpay.remaining'] }} <strong {% if remaining > 0 %}class="stock-negative"{% endif %}>{{ remaining | num }}</strong>
         <span class="muted small">{{ currency }} &middot; {{ pagination.total | num }} {{ t['cinv.count'] }}{% if overdue_count %} &middot; <span class="stock-negative">{{ overdue_count }} {{ t['cpay.overdue_count'] }}</span>{% endif %}</span>
+        {# The dollar bills apart, in dollars: never added to the francs. #}
+        {% if usd and usd.billed %}
+        <span class="muted small">&middot;</span>
+        {{ t['cpay.billed'] }} <strong>{{ usd.billed | num }}</strong>
+        {{ t['cpay.received'] }} <strong>{{ usd.received | num }}</strong>
+        {{ t['cpay.remaining'] }} <strong {% if usd.remaining > 0 %}class="stock-negative"{% endif %}>{{ usd.remaining | num }}</strong>
+        <span class="muted small">USD</span>
+        {% endif %}
     </div>
 
     {% if invoices %}
@@ -161,7 +170,7 @@
                 <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ inv.total | num }} {{ currency }}</td>
                 <td style="text-align:right; white-space:nowrap;">
                     {% if inv.is_cancelled %}<span class="muted">&mdash;</span>
-                    {% elif inv.remaining > 0 %}<strong class="stock-negative">{{ inv.remaining | num }}</strong>
+                    {% elif inv.remaining > 0 %}<strong class="stock-negative">{{ inv.remaining | num }}{% if inv.owed_currency == 'USD' %} USD{% endif %}</strong>
                     {% else %}<span class="muted">{{ t['invoice.all_settled'] }}</span>{% endif %}
                 </td>
                 <td style="white-space:nowrap;">{{ status_chip(inv) }}</td>

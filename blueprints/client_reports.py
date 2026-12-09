@@ -56,8 +56,9 @@ def statement(client):
     rows = []
     for b in bills:
         rows.append(dict(kind="opening" if b.is_opening else "bill", date=b.date, at=b.id, bill=b,
+                         cur=b.owed_currency,
                          label=b.number, detail=(b.subject or "") if not b.is_opening else "",
-                         debit=b.total or 0, credit=0))
+                         debit=b.owed_total or 0, credit=0))
     ids = [b.id for b in bills]
     payments = ClientPayment.query.filter(ClientPayment.invoice_id.in_(ids)).all() if ids else []
     groups = {}
@@ -67,27 +68,37 @@ def statement(client):
         first = parts[0]
         where = first.account.name if first.account else t["client.received_cash"]
         rows.append(dict(kind="payment", date=first.date, at=first.id, bill=first.invoice,
+                         cur=first.invoice.owed_currency if first.invoice else "GNF",
                          label=", ".join(p.invoice.number for p in parts if p.invoice),
                          detail=where + (" · " + first.reference if first.reference else ""),
-                         debit=0, credit=sum(p.amount or 0 for p in parts)))
+                         debit=0, credit=sum((p.invoice.in_owed(p) if p.invoice else (p.amount or 0)) for p in parts)))
     order = {"opening": 0, "bill": 1, "payment": 2}
     rows.sort(key=lambda r: (r["kind"] != "opening", r["date"], order[r["kind"]], r["at"]))
-    owed = 0
+    # What is owed after each line, in that line's money: the dollars run
+    # on their own, never added to the francs.
+    owed = {}
     for r in rows:
-        owed += r["debit"] - r["credit"]
-        r["balance"] = owed
+        owed[r["cur"]] = owed.get(r["cur"], 0) + r["debit"] - r["credit"]
+        r["balance"] = owed[r["cur"]]
     return rows
 
 
 def figures(client, date_from, date_to, today):
     """Owed and late now; billed and received over the period."""
-    bills = _bills(client.id)
     within = lambda d: (not date_from or d >= date_from) and (not date_to or d <= date_to)
-    return dict(
-        owed=sum(b.remaining for b in bills),
-        late=sum(b.remaining for b in bills if b.remaining > 0 and (b.due_date or b.date) < today),
-        billed=sum(b.total or 0 for b in bills if not b.is_opening and within(b.date)),
-        received=sum(p.amount or 0 for b in bills for p in b.payments if within(p.date)))
+
+    def of(bills):
+        return dict(
+            owed=sum(b.remaining for b in bills),
+            late=sum(b.remaining for b in bills if b.remaining > 0 and (b.due_date or b.date) < today),
+            billed=sum(b.owed_total or 0 for b in bills if not b.is_opening and within(b.date)),
+            received=sum(b.in_owed(p) for b in bills for p in b.payments if within(p.date)))
+    bills = _bills(client.id)
+    # The GNF figures, and the dollar ones apart (None when there are none).
+    out = of([b for b in bills if b.owed_currency != "USD"])
+    dollars = [b for b in bills if b.owed_currency == "USD"]
+    out["usd"] = of(dollars) if dollars else None
+    return out
 
 
 def open_bills(client_id):
@@ -99,9 +110,9 @@ def _owed_by_client():
     """What each client still owes, and how many bills, in one pass."""
     out = {}
     for b in ClientInvoice.query.filter(ClientInvoice.status != "cancelled").all():
-        e = out.setdefault(b.client_id, {"count": 0, "remaining": 0})
+        e = out.setdefault(b.client_id, {"count": 0, "remaining": 0, "usd": 0})
         e["count"] += 1
-        e["remaining"] += max(b.remaining, 0)
+        e["usd" if b.owed_currency == "USD" else "remaining"] += max(b.remaining, 0)
     return out
 
 
@@ -150,14 +161,21 @@ def aged(client_ids=None):
         col = next(name for name, lo, hi in BUCKETS
                    if (lo is None and late <= hi) or (hi is None and late >= lo)
                    or (lo is not None and hi is not None and lo <= late <= hi))
-        row = per.setdefault(b.client_id, dict(who=b.client, total=0, bills=0,
-                                               **{name: 0 for name, _, _ in BUCKETS}))
+        cur = b.owed_currency
+        row = per.setdefault((b.client_id, cur), dict(who=b.client, cur=cur, total=0, bills=0,
+                                                      **{name: 0 for name, _, _ in BUCKETS}))
         row[col] += left
         row["total"] += left
         row["bills"] += 1
-    rows = sorted(per.values(), key=lambda r: -r["total"])
-    totals = {name: sum(r[name] for r in rows) for name, _, _ in BUCKETS}
-    totals["total"] = sum(r["total"] for r in rows)
+    # The GNF debts first, then the dollar ones; each money totalled apart.
+    rows = sorted(per.values(), key=lambda r: (r["cur"] == "USD", -r["total"]))
+    gnf = [r for r in rows if r["cur"] != "USD"]
+    totals = {name: sum(r[name] for r in gnf) for name, _, _ in BUCKETS}
+    totals["total"] = sum(r["total"] for r in gnf)
+    usd = [r for r in rows if r["cur"] == "USD"]
+    if usd:
+        totals["usd"] = {name: sum(r[name] for r in usd) for name, _, _ in BUCKETS}
+        totals["usd"]["total"] = sum(r["total"] for r in usd)
     return rows, totals
 
 

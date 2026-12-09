@@ -59,6 +59,9 @@
             <span class="stat-icon stat-icon--{{ color }} material-symbols-outlined">{{ icon }}</span>
             <div>
                 <div class="stat-value {% if warn %}stock-negative{% endif %}">{{ value | num }}<span class="stat-unit"> {{ currency }}</span></div>
+                {# The same figure in dollars, under it, when he is billed in dollars too. #}
+                {% if f.usd %}{% set uv = {'blue': f.usd.owed, 'red': f.usd.late, 'amber': f.usd.billed, 'green': f.usd.received}[color] %}
+                <div class="stat-value stat-value--sub {% if color == 'red' and uv > 0 %}stock-negative{% endif %}">{{ uv | num }}<span class="stat-unit"> USD</span></div>{% endif %}
                 <div class="stat-label">{{ label }}</div>
             </div>
         </div>
@@ -111,8 +114,8 @@
                 </td>
                 <td style="white-space:nowrap;">{{ b.date|dmy }}</td>
                 <td style="white-space:nowrap;">{% if b.due_date %}{{ b.due_date|dmy }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{{ b.total | num }}</td>
-                <td style="text-align:right; white-space:nowrap;"><strong class="stock-negative">{{ b.remaining | num }}</strong></td>
+                <td style="text-align:right; white-space:nowrap;">{{ b.owed_total | num }}{% if b.owed_currency == 'USD' %} USD{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;"><strong class="stock-negative">{{ b.remaining | num }}{% if b.owed_currency == 'USD' %} USD{% endif %}</strong></td>
                 <td style="white-space:nowrap;">
                     {% if late %}<span class="badge badge--critical">{{ t['cpay.status.overdue'] }}</span>
                     {% elif b.pay_status == 'partial' %}<span class="badge badge--warning">{{ t['cpay.status.partial'] }}</span>
@@ -156,9 +159,10 @@
                     {% else %}<span class="muted">&mdash;</span>{% endif %}
                 </td>
                 <td>{% if r.detail %}<span class="cell-clamp" title="{{ r.detail }}">{{ r.detail }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{% if r.debit %}{{ r.debit | num }}{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;">{% if r.credit %}{{ r.credit | num }}{% endif %}</td>
-                <td style="text-align:right; white-space:nowrap;"><strong>{{ r.balance | num }}</strong></td>
+                {% set uc = ' USD' if r.cur == 'USD' else '' %}
+                <td style="text-align:right; white-space:nowrap;">{% if r.debit %}{{ r.debit | num }}{{ uc }}{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;">{% if r.credit %}{{ r.credit | num }}{{ uc }}{% endif %}</td>
+                <td style="text-align:right; white-space:nowrap;"><strong>{{ r.balance | num }}{{ uc }}</strong></td>
             </tr>
             {% endfor %}
         </tbody>

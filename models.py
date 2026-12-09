@@ -16,6 +16,7 @@ Schema overview (25 tables, grouped):
   Config            AppSetting
 """
 from datetime import date, datetime
+from decimal import Decimal
 
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
@@ -2122,13 +2123,34 @@ class ClientInvoice(db.Model):
     def is_cancelled(self):
         return self.status == "cancelled"
 
+    # ── What the client owes, in the money he owes it in ─────────────────
+    # A dollar bill is owed in dollars (fx_total) and paid on a dollar
+    # account; its GNF total, at the rate typed on it, is what the books
+    # carry. A GNF bill is owed and paid in GNF.
+
+    @property
+    def owed_currency(self):
+        return "USD" if self.currency == "USD" and self.fx_total is not None else "GNF"
+
+    @property
+    def owed_total(self):
+        return self.fx_total if self.owed_currency == "USD" else (self.total or 0)
+
+    def in_owed(self, payment):
+        """A payment in the bill's own money. A GNF payment on a dollar bill
+        (made before the dollar accounts) counts at the bill's rate."""
+        amount = payment.amount or 0
+        if self.owed_currency == "USD" and (payment.currency or "GNF") != "USD":
+            return (Decimal(amount) / Decimal(self.fx_rate)).quantize(Decimal("0.01")) if self.fx_rate else Decimal(0)
+        return amount
+
     @property
     def paid_amount(self):
-        return sum(p.amount or 0 for p in self.payments)
+        return sum((self.in_owed(p) for p in self.payments), Decimal(0))
 
     @property
     def remaining(self):
-        return max((self.total or 0) - self.paid_amount, 0)
+        return max((self.owed_total or 0) - self.paid_amount, 0)
 
     @property
     def pay_status(self):
@@ -2154,7 +2176,11 @@ class ClientPayment(db.Model):
     id         = db.Column(db.Integer,     primary_key=True)
     invoice_id = db.Column(db.Integer,     db.ForeignKey("client_invoices.id"), nullable=False, index=True)
     date       = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
-    amount     = db.Column(db.Numeric(18, 2), nullable=False)   # GNF, with cents
+    amount     = db.Column(db.Numeric(18, 2), nullable=False)   # in `currency`, with cents
+    # The money received: GNF, or USD on a dollar account for a dollar bill.
+    # Payments made before dollar accounts existed are in GNF, even on a
+    # dollar bill; they count at that bill's rate (ClientInvoice.paid_amount).
+    currency   = db.Column(db.String(3),   nullable=False, default="GNF", server_default="GNF")
     method     = db.Column(db.String(20))                    # cash | mobile_money | transfer | cheque
     reference  = db.Column(db.String(60))                    # the client's transfer or cheque number
     account_id = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=True)

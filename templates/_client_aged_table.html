@@ -10,13 +10,14 @@
     <tbody>
         {% for r in rows %}
         <tr>
-            <td>{% if link %}<a href="{{ url_for('invoicing.client_detail', cid=r.who.id) }}">{% endif %}<strong>{{ r.who.name }}</strong>{% if link %}</a>{% endif %}</td>
+            <td>{% if link %}<a href="{{ url_for('invoicing.client_detail', cid=r.who.id) }}">{% endif %}<strong>{{ r.who.name }}</strong>{% if link %}</a>{% endif %}
+                {% if r.cur == 'USD' %}<span class="badge badge--warning">USD</span>{% endif %}</td>
             <td class="r" style="text-align:right;">{{ r.bills }}</td>
             {% for b in buckets %}
             <td class="r" style="text-align:right; white-space:nowrap;">
                 {% if r[b] %}<span {% if b != 'current' %}class="stock-negative"{% endif %}>{{ r[b] | num }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
             {% endfor %}
-            <td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ r.total | num }}</strong></td>
+            <td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ r.total | num }}{% if r.cur == 'USD' %} USD{% endif %}</strong></td>
         </tr>
         {% endfor %}
         <tr>
@@ -25,5 +26,14 @@
             {% for b in buckets %}<td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ totals[b] | num }}</strong></td>{% endfor %}
             <td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ totals.total | num }} {{ currency }}</strong></td>
         </tr>
+        {# The dollars owed, totalled apart: never added to the francs. #}
+        {% if totals.usd %}
+        <tr>
+            <td><strong>{{ t['creance.total'] }}</strong> <span class="muted small">USD</span></td>
+            <td></td>
+            {% for b in buckets %}<td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ totals.usd[b] | num }}</strong></td>{% endfor %}
+            <td class="r" style="text-align:right; white-space:nowrap;"><strong>{{ totals.usd.total | num }} USD</strong></td>
+        </tr>
+        {% endif %}
     </tbody>
 </table>

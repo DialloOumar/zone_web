@@ -34,7 +34,7 @@
         </div>
         <div class="invoice-total">
             <span class="invoice-total__label">{{ t['cpay.remaining'] if not inv.is_cancelled and inv.payments else t['cinv.total'] }}</span>
-            <span class="invoice-total__value {% if not inv.is_cancelled and inv.remaining > 0 and inv.payments %}stock-negative{% endif %}">{{ (inv.remaining if not inv.is_cancelled and inv.payments else inv.total) | num }} <span class="stat-unit">{{ currency }}</span></span>
+            <span class="invoice-total__value {% if not inv.is_cancelled and inv.remaining > 0 and inv.payments %}stock-negative{% endif %}">{{ (inv.remaining if not inv.is_cancelled and inv.payments else inv.owed_total) | num }} <span class="stat-unit">{{ inv.owed_currency if inv.owed_currency == 'USD' else currency }}</span></span>
         </div>
     </div>
     <dl class="detail-grid">
@@ -62,10 +62,11 @@
         <div>
             <h2>{{ t['cpay.title'] }}</h2>
             <p class="muted small" style="margin:4px 0 0;">
-                {{ t['cinv.total'] }} <strong>{{ inv.total | num }}</strong>
+                {{ t['cinv.total'] }} <strong>{{ inv.owed_total | num }}</strong>
                 &middot; {{ t['cpay.received'] }} <strong>{{ inv.paid_amount | num }}</strong>
                 &middot; {{ t['cpay.remaining'] }} <strong {% if inv.remaining > 0 %}class="stock-negative"{% endif %}>{{ inv.remaining | num }}</strong>
-                <span class="muted small">{{ currency }}</span>
+                <span class="muted small">{{ inv.owed_currency if inv.owed_currency == 'USD' else currency }}</span>
+                {% if inv.owed_currency == 'USD' %}<br><span class="muted small">{{ t['cpay.usd_note'] }}</span>{% endif %}
             </p>
         </div>
         {% if has_perm('invoicing.manage') and inv.remaining > 0 %}
@@ -92,7 +93,7 @@
             {% for p in inv.payments %}
             <tr>
                 <td style="white-space:nowrap;">{{ p.date|dmy }}</td>
-                <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ p.amount | num }} {{ currency }}</td>
+                <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ p.amount | num }} {{ p.currency or currency }}</td>
                 <td>{% if p.method %}{{ t['pay.' + p.method] }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td>{% if p.reference %}{{ p.reference }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
                 <td>{% if p.account %}{{ p.account.name }}{% else %}<span class="muted">{{ t['invoice.no_account'] }}</span>{% endif %}</td>

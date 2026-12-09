@@ -256,6 +256,41 @@ def _next_number(issue_date):
     return "%s%03d" % (prefix, highest + 1)
 
 
+def _owed_exprs():
+    """SQL for what a bill is owed and what is paid on it, both in the money
+    it is owed in: dollars for a dollar bill (a GNF payment made on one
+    before the dollar accounts counts at the bill's rate), GNF otherwise."""
+    usd = db.and_(ClientInvoice.currency == "USD", ClientInvoice.fx_total.isnot(None))
+    per_pay = db.case(
+        (db.and_(ClientInvoice.currency == "USD", ClientInvoice.fx_total.isnot(None),
+                 ClientPayment.currency != "USD"),
+         ClientPayment.amount / db.func.nullif(ClientInvoice.fx_rate, 0)),
+        else_=ClientPayment.amount)
+    paid = (db.select(db.func.coalesce(db.func.sum(per_pay), 0))
+            .where(ClientPayment.invoice_id == ClientInvoice.id)
+            .correlate(ClientInvoice).scalar_subquery())
+    owed = db.case((usd, ClientInvoice.fx_total), else_=ClientInvoice.total)
+    return usd, paid, owed
+
+
+def owed_by_client():
+    """What each client still owes, in one grouped query: the bills left,
+    the GNF and, apart, the dollars -- never added together."""
+    usd, paid, owed_x = _owed_exprs()
+    capped = db.case((paid > owed_x, owed_x), else_=paid)
+    is_usd = db.case((usd, 1), else_=0)
+    rows = (db.session.query(ClientInvoice.client_id, is_usd, db.func.count(ClientInvoice.id),
+                             db.func.coalesce(db.func.sum(owed_x - capped), 0))
+            .filter(ClientInvoice.status != "cancelled")
+            .group_by(ClientInvoice.client_id, is_usd).all())
+    owed = {}
+    for cid, in_usd, n, left in rows:
+        e = owed.setdefault(cid, {"count": 0, "remaining": 0, "usd": 0})
+        e["count"] += int(n)
+        e["usd" if in_usd else "remaining"] += (left or 0)
+    return owed
+
+
 @invoicing_bp.route("/facturation")
 @login_required
 @require_perm("invoicing.view")
@@ -281,6 +316,7 @@ def index():
     today = date.today().isoformat()
     invoices, pagination = [], None
     billed = received = remaining = overdue_count = opening = 0
+    usd_figs = dict(billed=0, received=0, remaining=0)
     date_from = (request.args.get("date_from") or "").strip()
     date_to = (request.args.get("date_to") or "").strip()
     date_from = date_from if _valid_date(date_from) else ""
@@ -311,16 +347,15 @@ def index():
                 ClientInvoice.number.ilike(like), ClientInvoice.subject.ilike(like),
                 ClientInvoice.client_ref.ilike(like),
                 Client.code.ilike(like), Client.name.ilike(like)))
-        paid = (db.select(db.func.coalesce(db.func.sum(ClientPayment.amount), 0))
-                .where(ClientPayment.invoice_id == ClientInvoice.id)
-                .correlate(ClientInvoice).scalar_subquery())
-        # Paid, never past the bill's own total. A CASE rather than min(a, b):
+        # Paid and owed, each in the bill's own money (dollars for a dollar bill).
+        usd, paid, owed_x = _owed_exprs()
+        # Paid, never past what the bill owes. A CASE rather than min(a, b):
         # Postgres has no two-argument min, only SQLite does.
-        capped = db.case((paid > ClientInvoice.total, ClientInvoice.total), else_=paid)
+        capped = db.case((paid > owed_x, owed_x), else_=paid)
         if status == "paid":
-            q = q.filter(ClientInvoice.status != "cancelled", paid >= ClientInvoice.total)
+            q = q.filter(ClientInvoice.status != "cancelled", paid >= owed_x)
         elif status in ("open", "overdue"):
-            q = q.filter(ClientInvoice.status != "cancelled", paid < ClientInvoice.total)
+            q = q.filter(ClientInvoice.status != "cancelled", paid < owed_x)
             if status == "overdue":
                 q = q.filter(ClientInvoice.due_date.isnot(None), ClientInvoice.due_date < today)
         elif status == "cancelled":
@@ -334,13 +369,19 @@ def index():
         # billed in the period: it stands apart from "Facturé".
         is_new = db.case((ClientInvoice.is_opening.is_(True), 0), else_=ClientInvoice.total)
         is_old = db.case((ClientInvoice.is_opening.is_(True), ClientInvoice.total), else_=0)
-        sums = live.with_entities(
+        # The GNF bills' figures; the dollar bills' apart, in dollars.
+        sums = live.filter(db.not_(usd)).with_entities(
             db.func.coalesce(db.func.sum(is_new), 0),
             db.func.coalesce(db.func.sum(capped), 0),
             db.func.coalesce(db.func.sum(is_old), 0)).one()
         billed, received, opening = (sums[0] or 0), (sums[1] or 0), (sums[2] or 0)
         remaining = max(billed + opening - received, 0)
-        overdue_count = live.filter(paid < ClientInvoice.total, ClientInvoice.due_date.isnot(None),
+        us = live.filter(usd).with_entities(
+            db.func.coalesce(db.func.sum(ClientInvoice.fx_total), 0),
+            db.func.coalesce(db.func.sum(capped), 0)).one()
+        usd_figs = dict(billed=us[0] or 0, received=us[1] or 0,
+                        remaining=max((us[0] or 0) - (us[1] or 0), 0))
+        overdue_count = live.filter(paid < owed_x, ClientInvoice.due_date.isnot(None),
                                     ClientInvoice.due_date < today).count()
         pagination = (q.order_by(ClientInvoice.date.desc(), ClientInvoice.id.desc())
                       .paginate(page=request.args.get("page", 1, type=int), per_page=50, error_out=False))
@@ -349,17 +390,7 @@ def index():
     # What each client still owes, in one grouped query rather than one per row.
     owed = {}
     if tab == "clients":
-        paid = (db.select(db.func.coalesce(db.func.sum(ClientPayment.amount), 0))
-                .where(ClientPayment.invoice_id == ClientInvoice.id)
-                .correlate(ClientInvoice).scalar_subquery())
-        # Paid, never past the bill's own total. A CASE rather than min(a, b):
-        # Postgres has no two-argument min, only SQLite does.
-        capped = db.case((paid > ClientInvoice.total, ClientInvoice.total), else_=paid)
-        rows = (db.session.query(ClientInvoice.client_id, db.func.count(ClientInvoice.id),
-                                 db.func.coalesce(db.func.sum(ClientInvoice.total - capped), 0))
-                .filter(ClientInvoice.status != "cancelled")
-                .group_by(ClientInvoice.client_id).all())
-        owed = {r[0]: {"count": int(r[1]), "remaining": (r[2] or 0)} for r in rows}
+        owed = owed_by_client()
 
     orders = []
     if signs_orders:
@@ -374,6 +405,7 @@ def index():
     return render_template("invoicing.html", tab=tab, tab_urls=tab_urls,
                            clients=clients, invoices=invoices, pagination=pagination,
                            billed=billed, received=received, remaining=remaining, opening=opening,
+                           usd=usd_figs,
                            overdue_count=overdue_count, owed=owed,
                            date_from=date_from, date_to=date_to, client_ids=client_ids,
                            status=status, search=search, today=today,
@@ -1106,8 +1138,10 @@ def _get_client_payment_or_404(iid, pid):
 def _render_payment_form(inv, pay, error=None):
     tpl = "_client_payment_form.html" if is_modal_request() else "client_payment_form.html"
     status = 422 if (error and is_modal_request()) else 200
+    # The accounts in the money the bill is owed in: a dollar bill is paid
+    # on a dollar account.
     return render_template(tpl, invoice=inv, payment=pay, error=error,
-                           payment_methods=PAYMENT_METHODS, accounts=active_accounts(),
+                           payment_methods=PAYMENT_METHODS, accounts=active_accounts(inv.owed_currency),
                            today=date.today().isoformat()), status
 
 
@@ -1120,8 +1154,9 @@ def _read_payment_form(inv, pay, form=None):
     amount = parse_money(form.get("amount"))
     if amount is None or amount <= 0:
         return None, t["invoice.err.amount"]
-    others = sum(p.amount or 0 for p in inv.payments if pay is None or p.id != pay.id)
-    if amount > (inv.total or 0) - others:
+    # In the money the bill is owed in: dollars for a dollar bill.
+    others = sum(inv.in_owed(p) for p in inv.payments if pay is None or p.id != pay.id)
+    if amount > (inv.owed_total or 0) - others:
         return None, t["cpay.err.overpaid"]
     date_str = (form.get("date") or "").strip()
     if not _valid_date(date_str):
@@ -1130,10 +1165,15 @@ def _read_payment_form(inv, pay, form=None):
     if method not in PAYMENT_METHODS:
         return None, t["invoice.err.method"]
     account_id = form.get("account_id", type=int) or None
-    # A client's payment lands on a GNF account: the dollar accounts pay
-    # only the suppliers' dollar bills.
-    if account_id and not CashAccount.query.filter_by(id=account_id, is_active=True, currency="GNF").first():
+    if account_id and not CashAccount.query.filter_by(id=account_id, is_active=True).first():
         return None, t.get("caisse.err.unknown_account", "Choisissez un compte actif.")
+    # A dollar bill is paid on a dollar account, a GNF bill on a GNF account
+    # or in cash to the box. Nothing converts.
+    cur = inv.owed_currency
+    if account_id and (db.session.get(CashAccount, account_id).currency or "GNF") != cur:
+        return None, t["cpay.err.currency"] % {"cur": cur}
+    if cur != "GNF" and not account_id:
+        return None, t["cpay.err.currency"] % {"cur": cur}
     # Money that did not come in cash landed on an account, and that
     # account's balance counts on knowing which. Cash may go to the box,
     # which is not an account here.
@@ -1142,7 +1182,7 @@ def _read_payment_form(inv, pay, form=None):
     err = method_error(db.session.get(CashAccount, account_id) if account_id else None, method)
     if err:
         return None, err
-    return dict(date=date_str, amount=amount, method=method, account_id=account_id,
+    return dict(date=date_str, amount=amount, currency=cur, method=method, account_id=account_id,
                 reference=(form.get("reference") or "").strip()[:60] or None,
                 note=(form.get("note") or "").strip()[:255] or None), None
 
@@ -1306,7 +1346,9 @@ def _render_account_receipt_form(acc, error=None):
     single transfer pays."""
     tpl = "_account_client_receipt_form.html" if is_modal_request() else "account_client_receipt_form.html"
     status = 422 if (error and is_modal_request()) else 200
-    bills = [i for i in ClientInvoice.query.filter(ClientInvoice.status != "cancelled").all() if i.remaining > 0]
+    # The bills owed in the account's money: dollars arrive on a dollar account.
+    bills = [i for i in ClientInvoice.query.filter(ClientInvoice.status != "cancelled").all()
+             if i.remaining > 0 and i.owed_currency == (acc.currency or "GNF")]
     bills.sort(key=lambda i: ((i.client.name if i.client else "").lower(), i.due_date or i.date, i.date, i.id))
     groups = []
     for b in bills:
@@ -1342,6 +1384,8 @@ def account_receipt(aid):
             return _render_account_receipt_form(acc, t["receipt.err.bill"])
         if len({b.client_id for b in bills}) > 1:
             return _render_account_receipt_form(acc, t["receipt.err.one_client"])
+        if any(b.owed_currency != (acc.currency or "GNF") for b in bills):
+            return _render_account_receipt_form(acc, t["cpay.err.currency"] % {"cur": bills[0].owed_currency})
         bills.sort(key=lambda b: (b.due_date or b.date, b.date, b.id))
         owed = sum(b.remaining for b in bills)
         raw = (request.form.get("amount") or "").strip()

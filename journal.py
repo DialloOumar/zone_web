@@ -192,9 +192,15 @@ def lines(date_from=None, date_to=None, journal=None):
         # A receipt: the purse (or the till) against the client's account.
         for p in within(ClientPayment.query, ClientPayment.date).all():
             inv = p.invoice
+            # Dollars received on a dollar bill enter the GNF books at the
+            # rate the bill was issued at: the same francs the sale carries,
+            # so the client's account is cleared exactly.
+            amount = p.amount
+            if (p.currency or "GNF") == "USD" and inv is not None and inv.fx_rate:
+                amount = (Decimal(p.amount) * Decimal(inv.fx_rate)).quantize(Decimal("1"))
             out.append(_line("ventes", "client_payment", p, p.date,
                              "Encaissement" + (" " + inv.number if inv and inv.number else ""),
-                             p.amount, debit=_purse_code(p.account) if p.account_id else till,
+                             amount, debit=_purse_code(p.account) if p.account_id else till,
                              credit=p.ledger_code, piece=inv.number if inv else None,
                              who=inv.client.name if inv and inv.client else None,
                              method=p.method, reference=p.reference))

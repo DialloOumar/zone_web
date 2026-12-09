@@ -41,7 +41,7 @@
                     <span class="muted small">{{ b.date }}{% if b.due_date %} &middot; {{ t['invoice.due_short'] }} {{ b.due_date }}{% endif %}
                         {% if late %}<span class="badge badge--critical">{{ t['cpay.status.overdue'] }}</span>{% endif %}</span>
                 </span>
-                <strong class="bill-pick__left">{{ b.remaining | num }}</strong>
+                <strong class="bill-pick__left">{{ b.remaining | num }}{% if b.owed_currency == 'USD' %} USD{% endif %}</strong>
             </label>
             {% endfor %}
         </fieldset>

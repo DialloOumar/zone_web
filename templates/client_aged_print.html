@@ -25,7 +25,7 @@
     </div>
 </div>
 <div class="print-summary">
-    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['creance.total'] }}</span><span class="ps-value">{{ totals.total | num }}</span></div>
+    <div class="print-summary-box ps-navy"><span class="ps-label">{{ t['creance.total'] }}</span><span class="ps-value">{{ totals.total | num }}{% if totals.usd %} · {{ totals.usd.total | num }} USD{% endif %}</span></div>
     <div class="print-summary-box ps-green"><span class="ps-label">{{ t['aged.current'] }}</span><span class="ps-value">{{ totals.current | num }}</span></div>
     <div class="print-summary-box ps-purple"><span class="ps-label">{{ t['aged.late_total'] }}</span><span class="ps-value">{{ (totals.total - totals.current) | num }}</span></div>
 </div>
