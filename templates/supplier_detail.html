@@ -94,7 +94,8 @@
         </a>
     </div>
     {% endif %}
-    <div class="table-wrap"><table class="data-table" data-sup-bills>
+    <input type="search" class="row-filter" data-row-filter="#sup-bills-box" placeholder="{{ t['row_filter.ph'] }}" data-empty="{{ t['row_filter.empty'] }}" aria-label="{{ t['row_filter.ph'] }}">
+    <div class="table-wrap" id="sup-bills-box"><table class="data-table" data-sup-bills>
         <thead><tr>
             {% if can_pay %}<th style="width:36px;"><input type="checkbox" data-sup-all aria-label="{{ t['bill_pay.all'] }}"></th>{% endif %}
             <th>{{ t['invoice.number_short'] }}</th>
@@ -140,8 +141,11 @@
         function refresh() {
             var ids = [], per = {}, bs = boxes();
             bs.forEach(function (b) { if (b.checked) { ids.push(b.value); per[b.dataset.cur] = (per[b.dataset.cur] || 0) + (parseFloat(b.dataset.left) || 0); } });
-            all.checked = ids.length > 0 && ids.length === bs.length;
-            all.indeterminate = ids.length > 0 && ids.length < bs.length;
+            // Judged on the rows in view: a search narrows what "all" means.
+            var shown = Array.prototype.filter.call(bs, function (b) { return !b.closest('tr').hidden; }),
+                on = shown.filter(function (b) { return b.checked; }).length;
+            all.checked = on > 0 && on === shown.length;
+            all.indeterminate = on > 0 && on < shown.length;
             // Each money summed apart: francs and dollars are never added.
             var total = Object.keys(per).map(function (c) { return money(per[c]) + ' ' + c; }).join(' + ');
             sum.textContent = ids.length ? bar.dataset.lSum.replace('{n}', ids.length).replace('{total} GNF', total).replace('{total}', total) : bar.dataset.lNone;
@@ -150,8 +154,14 @@
             btn.setAttribute('href', url); btn.setAttribute('data-modal-url', url);
             bar.classList.toggle('is-on', ids.length > 0);
         }
-        all.addEventListener('change', function () { boxes().forEach(function (b) { b.checked = all.checked; }); refresh(); });
+        // Ticks what the search left in view, nothing hidden.
+        all.addEventListener('change', function () {
+            boxes().forEach(function (b) { if (!b.closest('tr').hidden) b.checked = all.checked; });
+            refresh();
+        });
         table.addEventListener('change', function (e) { if (e.target.matches('[data-sup-bill]')) refresh(); });
+        var finder = document.querySelector('input.row-filter[data-row-filter="#sup-bills-box"]');
+        if (finder) finder.addEventListener('input', refresh);
         refresh();
     })();
     </script>
@@ -170,8 +180,9 @@
         {% endfor %}
     </nav>
     {% endif %}
-    {% if rows %}
-    <div class="table-wrap"><table class="data-table">
+<input type="search" class="row-filter" data-row-filter="#sup-releve-box" placeholder="{{ t['row_filter.ph'] }}" data-empty="{{ t['row_filter.empty'] }}" aria-label="{{ t['row_filter.ph'] }}">
+        {% if rows %}
+    <div class="table-wrap" id="sup-releve-box"><table class="data-table">
         <thead><tr>
             <th>{{ t['bank.date'] }}</th>
             <th>{{ t['fund.what'] }}</th>
@@ -206,8 +217,9 @@
     {% endif %}
 
     {% else %}
-    {% if orders %}
-    <div class="table-wrap"><table class="data-table">
+<input type="search" class="row-filter" data-row-filter="#sup-orders-box" placeholder="{{ t['row_filter.ph'] }}" data-empty="{{ t['row_filter.empty'] }}" aria-label="{{ t['row_filter.ph'] }}">
+        {% if orders %}
+    <div class="table-wrap" id="sup-orders-box"><table class="data-table">
         <thead><tr>
             <th>{{ t['cinv.number'] }}</th><th>{{ t['po.date'] }}</th><th>{{ t['cinv.status'] }}</th>
             <th style="text-align:right;">{{ t['cinv.total'] }}</th>

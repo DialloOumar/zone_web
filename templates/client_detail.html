@@ -110,8 +110,9 @@
     </nav>
 
     {% if tab == 'a_encaisser' %}
-    {% if open_bills %}
-    <div class="table-wrap"><table class="data-table">
+<input type="search" class="row-filter" data-row-filter="#cl-bills-box" placeholder="{{ t['row_filter.ph'] }}" data-empty="{{ t['row_filter.empty'] }}" aria-label="{{ t['row_filter.ph'] }}">
+        {% if open_bills %}
+    <div class="table-wrap" id="cl-bills-box"><table class="data-table">
         <thead><tr>
             <th>{{ t['cinv.number'] }}</th>
             <th>{{ t['cinv.subject'] }}</th>
@@ -158,8 +159,9 @@
         {% endfor %}
     </nav>
     {% endif %}
-    {% if rows %}
-    <div class="table-wrap"><table class="data-table">
+<input type="search" class="row-filter" data-row-filter="#cl-releve-box" placeholder="{{ t['row_filter.ph'] }}" data-empty="{{ t['row_filter.empty'] }}" aria-label="{{ t['row_filter.ph'] }}">
+        {% if rows %}
+    <div class="table-wrap" id="cl-releve-box"><table class="data-table">
         <thead><tr>
             <th>{{ t['bank.date'] }}</th>
             <th>{{ t['fund.what'] }}</th>

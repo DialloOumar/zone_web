@@ -973,11 +973,19 @@ a:hover { text-decoration: underline; }
 .filter-date:focus-within { border-color: var(--md-primary); }
 /* A search box shaped like the menus beside it. */
 .filter-search { display: inline-flex; align-items: center; }
-.filter-search input {
-    height: 30px; padding: 0 13px; width: 180px;
+.filter-search input, input.row-filter {
+    height: 32px; padding: 0 13px 0 32px; width: 240px;
     border: 1px solid var(--md-outline); border-radius: 999px;
-    background: var(--md-surface); color: var(--md-on-surface);
-    font: inherit; font-size: 0.78rem; outline: none;
+    /* A magnifier, drawn: the icon font is a subset without one. */
+    background: var(--md-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5L21 21'/%3E%3C/svg%3E") no-repeat 11px center / 15px 15px;
+    color: var(--md-on-surface);
+    font: inherit; font-size: 0.82rem; outline: none;
+}
+input.row-filter { margin: 0 0 10px; }
+input.row-filter:focus { border-color: var(--md-primary); }
+.row-filter-empty { padding: 10px 2px; }
+@media (max-width: 768px) {
+    .filter-search, .filter-search input, input.row-filter { width: 100%; flex: 1 1 100%; }
 }
 .filter-search input:focus { border-color: var(--md-primary); }
 .filter-bar--search { align-items: center; gap: 8px; margin-bottom: 12px; }

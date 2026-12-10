@@ -429,6 +429,39 @@ document.addEventListener("click", function (e) {
     });
 })();
 
+// ── Search inside a list already on the page ──
+// <input class="row-filter" data-row-filter="#some-box"> hides, as one types,
+// the table rows and list cards of #some-box that do not contain every word
+// typed -- accents and capitals aside. Nothing is asked of the server.
+(function () {
+    function fold(s) {
+        return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+            .replace(/[\s\u202f\u00a0]+/g, " ");
+    }
+    function wire(input) {
+        if (input.dataset.wired) return;
+        input.dataset.wired = "1";
+        var box = document.querySelector(input.dataset.rowFilter);
+        if (!box) return;
+        var empty = document.createElement("p");
+        empty.className = "muted small row-filter-empty";
+        empty.textContent = input.dataset.empty || "";
+        empty.hidden = true;
+        box.appendChild(empty);
+        input.addEventListener("input", function () {
+            var words = fold(input.value).trim().split(" ").filter(Boolean), shown = 0;
+            box.querySelectorAll("tbody tr, .list-card").forEach(function (row) {
+                var text = fold(row.textContent),
+                    ok = words.every(function (w) { return text.indexOf(w) >= 0; });
+                row.hidden = !ok;
+                if (ok) shown += 1;
+            });
+            empty.hidden = !words.length || shown > 0;
+        });
+    }
+    document.querySelectorAll("input.row-filter[data-row-filter]").forEach(wire);
+})();
+
 // ── Night mode button ──
 // The server knows the theme only once someone has chosen one. Until then the
 // head script sets it from the machine, and this brings the button into line --
