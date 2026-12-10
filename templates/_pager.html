@@ -4,6 +4,9 @@
    the whole query string minus the page number -- so turning a page never
    quietly widens the list back out. #}
 {% macro pager(pagination, endpoint) %}
+{# The page's own address parts (a supplier's id, say) ride along with its
+   filters: a list inside a detail page must link back to that same page. #}
+{% set args = dict(request.view_args or {}) %}{% set _ = args.update(page_args()) %}{% set _ = args.pop('page', None) %}
 {% if pagination.total %}
 <div class="pager">
     <span class="pager-info">
@@ -12,13 +15,13 @@
     </span>
     {% if pagination.pages > 1 %}
     {% if pagination.has_prev %}
-    <a class="btn btn--sm btn--tonal" href="{{ url_for(endpoint, page=pagination.prev_num, **page_args()) }}">
+    <a class="btn btn--sm btn--tonal" href="{{ url_for(endpoint, page=pagination.prev_num, **args) }}">
         <span class="material-symbols-outlined">chevron_left</span> {{ t['pager.prev'] }}
     </a>
     {% endif %}
     <span class="pager-info">{{ t['pager.page'] }} {{ pagination.page }} / {{ pagination.pages }}</span>
     {% if pagination.has_next %}
-    <a class="btn btn--sm btn--tonal" href="{{ url_for(endpoint, page=pagination.next_num, **page_args()) }}">
+    <a class="btn btn--sm btn--tonal" href="{{ url_for(endpoint, page=pagination.next_num, **args) }}">
         {{ t['pager.next'] }} <span class="material-symbols-outlined">chevron_right</span>
     </a>
     {% endif %}
