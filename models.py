@@ -1854,6 +1854,9 @@ class SupplierPayment(db.Model):
     amount     = db.Column(db.Numeric(18, 2), nullable=False)  # GNF, cents allowed
     method     = db.Column(db.String(20))                    # cash | mobile_money | transfer | cheque
     reference  = db.Column(db.String(60))                    # cheque no., transfer ref…
+    # The paying-in slip or the cheque, scanned. A payment settling several
+    # bills at once carries the same document on each of its lines.
+    photo_key  = db.Column(db.String(200))
     # Where the money came from, when it is known: the company's bank account,
     # the Orange Money line, the boss's own. A label -- it moves no balance.
     # On the cash box's instalments it mirrors the cost's "Payé par".
@@ -2203,6 +2206,9 @@ class ClientPayment(db.Model):
     currency   = db.Column(db.String(3),   nullable=False, default="GNF", server_default="GNF")
     method     = db.Column(db.String(20))                    # cash | mobile_money | transfer | cheque
     reference  = db.Column(db.String(60))                    # the client's transfer or cheque number
+    # The paying-in slip or the cheque, scanned; shared by the lines of one
+    # payment that settles several bills.
+    photo_key  = db.Column(db.String(200))
     account_id = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=True)
     # Several bills of one client settled by a single transfer: each gets
     # its own receipt, sharing this mark, shown as one line on the account.

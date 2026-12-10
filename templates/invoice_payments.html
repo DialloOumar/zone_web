@@ -68,7 +68,7 @@
                 <td style="white-space:nowrap;">{{ p.date|dmy }}</td>
                 <td style="text-align:right; font-weight:600; white-space:nowrap;">{{ p.amount | num }} {{ currency }}</td>
                 <td style="white-space:nowrap;">{% if p.method %}{{ t['pay.' + p.method] }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
-                <td style="white-space:nowrap;">{% if p.reference %}{{ p.reference }}{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                <td style="white-space:nowrap;">{% if p.reference %}{{ p.reference }}{% else %}<span class="muted">&mdash;</span>{% endif %}{% if p.photo_key %} <a href="{{ photo_url(p.photo_key) }}" target="_blank" rel="noopener" class="doc-link" title="{{ t['scan.payment_field'] }}" aria-label="{{ t['scan.payment_field'] }}"><span class="material-symbols-outlined">{{ 'picture_as_pdf' if p.photo_key.endswith('.pdf') else 'photo_camera' }}</span></a>{% endif %}</td>
                 <td>
                     {% if p.from_cash_box %}
                     <span class="badge badge--info">{{ t['invoice.from_cash_box'] }}</span>

@@ -72,6 +72,7 @@ def statement(sup):
     for parts in batches.values():
         first = parts[0]
         rows.append(dict(kind="payment", date=first.date, at=first.id, bill=first.invoice,
+                         doc=first.photo_key,   # the slip or cheque, scanned
                          cur=(first.invoice.currency if first.invoice else None) or "GNF",
                          label=", ".join((t["opening.title"] if p.invoice.is_opening else (p.invoice.number or p.invoice.date))
                                          for p in parts if p.invoice),

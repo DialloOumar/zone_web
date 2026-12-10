@@ -14,7 +14,7 @@
     {% endif %}
 </div>
 
-<form method="post" class="entry-form" data-modal-form
+<form method="post" class="entry-form" data-modal-form enctype="multipart/form-data"
       action="{{ url_for('supplier_invoices.payment_edit', iid=invoice.id, pid=payment.id) if is_edit
                 else url_for('supplier_invoices.payment_new', iid=invoice.id) }}">
 
@@ -74,6 +74,9 @@
     {% endif %}
 
 
+
+    {# The paying-in slip or the cheque, scanned (optional). #}
+    {% with invoice = payment, scan_label = t['scan.payment_field'] %}{% include "_scan_field.html" %}{% endwith %}
     <div class="form-actions">
         <button type="submit" class="btn btn--primary">
             <span class="material-symbols-outlined">save</span> {{ t['btn.save'] }}

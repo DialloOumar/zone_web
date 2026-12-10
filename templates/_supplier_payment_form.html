@@ -3,7 +3,7 @@
    supplier's bills. The bills picked on his page come ticked; the total
    follows what is ticked. #}
 {% if error %}<div class="alert alert--error">{{ error }}</div>{% endif %}
-<form method="post" class="entry-form" data-modal-form data-sup-pay
+<form method="post" class="entry-form" data-modal-form data-sup-pay enctype="multipart/form-data"
       data-l-sum="{{ t['bill_pay.sum'] }}" data-l-none="{{ t['bill_pay.sum_none'] }}"
       action="{{ url_for('supplier_invoices.supplier_payment', sid=sup.id) }}">
     {% if not bills %}
@@ -75,6 +75,9 @@
         <input type="text" id="reference" name="reference" placeholder=" " maxlength="60" value="{{ request.form.get('reference') or '' }}">
         <label for="reference">{{ t['bank.reference'] }}</label>
     </div>
+
+    {# The paying-in slip or the cheque, scanned (optional). #}
+    {% with invoice = None, scan_label = t['scan.payment_field'] %}{% include "_scan_field.html" %}{% endwith %}
     {% endif %}
 
     <div class="form-actions">

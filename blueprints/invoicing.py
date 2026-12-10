@@ -1214,6 +1214,13 @@ def payment_new(iid):
         if inv.owed_currency == "USD" and inv.client.ledger_code_usd:
             pay.ledger_code = inv.client.ledger_code_usd
         db.session.add(pay)
+        db.session.flush()
+        # The paying-in slip or the cheque, scanned, if one was added.
+        from blueprints.supplier_invoices import apply_payment_scan
+        err, _ = apply_payment_scan([pay], "encaissement-%s" % pay.id)
+        if err:
+            db.session.rollback()
+            return _render_payment_form(inv, None, err)
         log_action("CREATE", "client_payment", resource_id=inv.id,
                    detail="Received %s GNF on %s" % (data["amount"], inv.number))
         db.session.commit()
@@ -1237,9 +1244,18 @@ def payment_edit(iid, pid):
             setattr(pay, k, val)
         if not pay.ledger_code:
             pay.ledger_code = ensure_client_account(inv.client, current_user.id)
+        # Its document is the whole payment's: its other lines take it too.
+        from blueprints.supplier_invoices import apply_payment_scan, forget_scan
+        group = [pay] + ([p for p in ClientPayment.query.filter_by(batch=pay.batch).all() if p.id != pay.id]
+                         if pay.batch else [])
+        err, replaced = apply_payment_scan(group, "encaissement-%s" % pay.id)
+        if err:
+            db.session.rollback()
+            return _render_payment_form(inv, pay, err)
         log_action("UPDATE", "client_payment", resource_id=pay.id,
                    detail="Edited payment #%s on %s" % (pay.id, inv.number))
         db.session.commit()
+        forget_scan(replaced)
         flash("success|" + t["cpay.saved"])
         return modal_ok() if is_modal_request() else redirect(url_for("invoicing.invoice_detail", iid=inv.id))
     return _render_payment_form(inv, pay)
@@ -1251,10 +1267,13 @@ def payment_edit(iid, pid):
 def payment_delete(iid, pid):
     inv = _get_client_invoice_or_404(iid)
     pay = _get_client_payment_or_404(iid, pid)
+    key = pay.photo_key
     db.session.delete(pay)
     log_action("DELETE", "client_payment", resource_id=pid,
                detail="Deleted payment #%s on %s" % (pid, inv.number))
     db.session.commit()
+    from blueprints.supplier_invoices import forget_scan
+    forget_scan(key)   # once no other line of the same payment keeps it
     flash("success|" + get_t()["cpay.deleted"])
     return redirect(url_for("invoicing.invoice_detail", iid=inv.id))
 
@@ -1421,7 +1440,7 @@ def account_receipt(aid):
         else:
             total = owed
         batch = uuid.uuid4().hex if len(bills) > 1 else None
-        made = []
+        made, rows = [], []
         # Shared out in cents, so a bill with cents is settled to the cent.
         in_cents = spread(int(round(Decimal(total) * 100)), [int(round(Decimal(b.remaining) * 100)) for b in bills])
         for b, part in zip(bills, (Decimal(c) / 100 for c in in_cents)):
@@ -1439,6 +1458,15 @@ def account_receipt(aid):
                 pay.ledger_code = b.client.ledger_code_usd
             db.session.add(pay)
             made.append((b.number, part))
+            rows.append(pay)
+        # One slip or cheque for the whole payment, on each of its lines.
+        if rows:
+            from blueprints.supplier_invoices import apply_payment_scan
+            db.session.flush()
+            err, _ = apply_payment_scan(rows, "encaissement-%s" % rows[0].id)
+            if err:
+                db.session.rollback()
+                return _render_account_receipt_form(acc, err)
         log_action("CREATE", "client_payment", resource_id=bills[0].client_id,
                    detail="Received %s GNF on account #%s for %s" % (
                        total, acc.id, ", ".join("%s: %s" % m for m in made)))

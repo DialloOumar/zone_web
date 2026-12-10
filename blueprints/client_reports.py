@@ -68,6 +68,7 @@ def statement(client):
         first = parts[0]
         where = first.account.name if first.account else t["client.received_cash"]
         rows.append(dict(kind="payment", date=first.date, at=first.id, bill=first.invoice,
+                         doc=first.photo_key,   # the slip or cheque, scanned
                          cur=first.invoice.owed_currency if first.invoice else "GNF",
                          label=", ".join(p.invoice.number for p in parts if p.invoice),
                          detail=where + (" · " + first.reference if first.reference else ""),

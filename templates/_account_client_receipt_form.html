@@ -4,7 +4,7 @@
    late ones marked, with the ticked total kept up to date. Without the
    script below every client's bills simply show, grouped. #}
 {% if error %}<div class="alert alert--error">{{ error }}</div>{% endif %}
-<form method="post" class="entry-form" data-modal-form data-bill-form
+<form method="post" class="entry-form" data-modal-form data-bill-form enctype="multipart/form-data"
       data-l-sum="{{ t['bill_pay.sum'] }}" data-l-none="{{ t['bill_pay.sum_none'] }}"
       action="{{ url_for('invoicing.account_receipt', aid=acc.id) }}">
     {% if groups %}
@@ -76,6 +76,9 @@
             <label for="reference">{{ t['bank.reference'] }}</label>
         </div>
     </div>
+
+    {# The paying-in slip or the cheque, scanned (optional). #}
+    {% with invoice = None, scan_label = t['scan.payment_field'] %}{% include "_scan_field.html" %}{% endwith %}
 
     <div class="form-actions">
         <button type="submit" class="btn btn--primary">

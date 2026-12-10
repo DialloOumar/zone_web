@@ -655,6 +655,7 @@ TRANSLATIONS = {
 
         # Le scan des factures
         "scan.field":             "Document de la facture",
+        "scan.payment_field":     "Reçu de versement ou chèque",
         "scan.title":             "Scanner la facture",
         "scan.page":              "Page",
         "scan.start":             "Scanner la facture",
@@ -3491,6 +3492,7 @@ TRANSLATIONS = {
 
         # Scanning invoices
         "scan.field":             "Invoice document",
+        "scan.payment_field":     "Paying-in slip or cheque",
         "scan.title":             "Scan the invoice",
         "scan.page":              "Page",
         "scan.start":             "Scan the invoice",

@@ -381,7 +381,7 @@ def _read_invoice_form():
     ), None
 
 
-def _apply_photo_change(inv, code=None):
+def _apply_photo_change(inv, code=None, delete_old=True):
     """The optional document of the paper: a new scan (or, from older forms, a
     single photo) replaces and deletes the previous one; the remove button
     clears it. Returns a localized error when what was sent cannot be stored,
@@ -422,9 +422,37 @@ def _apply_photo_change(inv, code=None):
             return t.get(_PHOTO_ERR_KEYS.get(err, "photo.err.unknown"),
                          "Photo non enregistrée.")
         inv.photo_key = key
-    if old_key and old_key != inv.photo_key:
+    if delete_old and old_key and old_key != inv.photo_key:
         s3_storage.delete_photo(old_key)
     return None
+
+
+def apply_payment_scan(pays, code):
+    """The slip or cheque of one payment, scanned, on every line it made: a
+    payment settling several bills keeps one document, shared. A new scan
+    replaces it on all of them; the remove button clears it on all. Rows
+    must have ids. Returns (error, replaced): a localized error or None, and
+    the file the scan replaced -- for forget_scan once committed, as other
+    lines may still point at it."""
+    first = pays[0]
+    old = first.photo_key
+    err = _apply_photo_change(first, code=code, delete_old=False)
+    if err:
+        return err, None
+    for p in pays[1:]:
+        p.photo_key = first.photo_key
+    return None, (old if old and old != first.photo_key else None)
+
+
+def forget_scan(key):
+    """Delete a payment's scanned document once nothing points at it."""
+    if not key:
+        return
+    from models import ClientPayment
+    if (SupplierPayment.query.filter_by(photo_key=key).count()
+            or ClientPayment.query.filter_by(photo_key=key).count()):
+        return
+    s3_storage.delete_photo(key)
 
 
 def _render_invoice_form(inv, error=None):
@@ -876,6 +904,12 @@ def payment_new(iid):
         # never to the bill's charge. None until the comptable associates one.
         pay.ledger_code = inv.supplier.code_for(inv.currency) if inv.supplier else None
         db.session.add(pay)
+        db.session.flush()
+        # The slip or the cheque, scanned, if one was added.
+        err, _ = apply_payment_scan([pay], "versement-%s" % pay.id)
+        if err:
+            db.session.rollback()
+            return _render_payment_form(inv, None, err)
         log_action("CREATE", "supplier_payment", resource_id=inv.id,
                    detail="Paid %s GNF on invoice #%s" % (data["amount"], inv.id))
         db.session.commit()
@@ -906,9 +940,18 @@ def payment_edit(iid, pid):
             setattr(pay, k, val)
         if not pay.ledger_code:
             pay.ledger_code = inv.supplier.code_for(inv.currency) if inv.supplier else None
+        # Its document is the whole payment's: the lines of the same payment
+        # on other bills take the new one too.
+        group = [pay] + ([p for p in SupplierPayment.query.filter_by(batch=pay.batch).all() if p.id != pay.id]
+                         if pay.batch else [])
+        err, replaced = apply_payment_scan(group, "versement-%s" % pay.id)
+        if err:
+            db.session.rollback()
+            return _render_payment_form(inv, pay, err)
         log_action("UPDATE", "supplier_payment", resource_id=pay.id,
                    detail="Edited payment #%s on invoice #%s" % (pay.id, inv.id))
         db.session.commit()
+        forget_scan(replaced)
         flash("success|" + t["invoice.payment_saved"])
         return modal_ok() if is_modal_request() else redirect(
             url_for("supplier_invoices.payments", iid=inv.id))
@@ -926,10 +969,12 @@ def payment_delete(iid, pid):
     if pay.from_cash_box:
         flash("error|" + t["invoice.err.cash_locked"])
         return redirect(url_for("supplier_invoices.payments", iid=inv.id))
+    key = pay.photo_key
     db.session.delete(pay)
     log_action("DELETE", "supplier_payment", resource_id=pid,
                detail="Deleted payment #%s on invoice #%s" % (pid, inv.id))
     db.session.commit()
+    forget_scan(key)   # once no other line of the same payment keeps it
     flash("success|" + t["invoice.payment_deleted"])
     return redirect(url_for("supplier_invoices.payments", iid=inv.id))
 
@@ -1324,7 +1369,7 @@ def _settle_bills(acc, form):
     else:
         total = owed
     batch = uuid.uuid4().hex if len(bills) > 1 else None
-    made = []
+    made, rows = [], []
     # Shared in cents, so a bill owing 1 500 000,50 can be paid to the cent.
     in_cents = spread(int(round(Decimal(total) * 100)), [int(round(Decimal(b.remaining) * 100)) for b in bills])
     for b, part in zip(bills, (Decimal(c) / 100 for c in in_cents)):
@@ -1340,6 +1385,14 @@ def _settle_bills(acc, form):
         pay.ledger_code = b.supplier.code_for(b.currency) if b.supplier else None
         db.session.add(pay)
         made.append((b.id, part))
+        rows.append(pay)
+    # One slip or cheque for the whole payment, on each of its lines.
+    if rows:
+        db.session.flush()
+        err, _ = apply_payment_scan(rows, "versement-%s" % rows[0].id)
+        if err:
+            db.session.rollback()
+            return err
     log_action("CREATE", "supplier_payment", resource_id=bills[0].supplier_id,
                detail="Paid %s GNF from account #%s on %s" % (
                    total, acc.id, ", ".join("bill #%s: %s" % m for m in made)))

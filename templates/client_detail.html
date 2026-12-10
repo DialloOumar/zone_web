@@ -186,7 +186,7 @@
                     {% elif nums %}<a href="{{ url_for('invoicing.invoice_detail', iid=r.bill.id) }}">{{ r.label }}</a>
                     {% else %}<span class="muted">&mdash;</span>{% endif %}
                 </td>
-                <td>{% if r.detail %}<span class="cell-clamp" title="{{ r.detail }}">{{ r.detail }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}</td>
+                <td>{% if r.detail %}<span class="cell-clamp" title="{{ r.detail }}">{{ r.detail }}</span>{% else %}<span class="muted">&mdash;</span>{% endif %}{% if r.doc %} <a href="{{ photo_url(r.doc) }}" target="_blank" rel="noopener" class="doc-link" title="{{ t['scan.payment_field'] }}" aria-label="{{ t['scan.payment_field'] }}"><span class="material-symbols-outlined">{{ 'picture_as_pdf' if r.doc.endswith('.pdf') else 'photo_camera' }}</span></a>{% endif %}</td>
                 {% set uc = ' USD' if r.cur == 'USD' else '' %}
                 <td style="text-align:right; white-space:nowrap;">{% if r.debit %}{{ r.debit | num }}{{ uc }}{% endif %}</td>
                 <td style="text-align:right; white-space:nowrap;">{% if r.credit %}{{ r.credit | num }}{{ uc }}{% endif %}</td>

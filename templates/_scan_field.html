@@ -36,7 +36,7 @@
      data-l-too-big="{{ t['scan.err.pdf_too_big'] }}"
      data-l-remove-pdf="{{ t['scan.remove_pdf'] }}">
 
-    <span class="photo-input__label">{{ t['scan.field'] }}</span>
+    <span class="photo-input__label">{{ scan_label or t['scan.field'] }}</span>
 
     {% if doc_current %}
     <div class="scan-current" data-scan-current>
