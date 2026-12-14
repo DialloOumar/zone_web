@@ -6,10 +6,13 @@
 {% block content %}
 <div class="card-header card-header--end" style="margin-bottom:0;">
     <a data-back href="{{ back }}" class="btn btn--sm btn--outlined">{{ t['btn.back'] }}</a>
-    {% if po.logistics_at and po.status != 'rejected' %}
+    {# Printed only once every signature is on it. #}
+    {% if po.status not in ('pending_logistics', 'pending_finance', 'pending_manager', 'rejected') %}
     <a href="{{ url_for('purchases.print_sheet', oid=po.id) }}" class="btn btn--sm btn--outlined" target="_blank" rel="noopener">
         <span class="material-symbols-outlined">print</span> {{ t['help.print'] }}
     </a>
+    {% elif po.status != 'rejected' %}
+    <span class="muted small" title="{{ t['po.err.not_printable'] }}"><span class="material-symbols-outlined" style="font-size:16px; vertical-align:-3px;">print</span> {{ t['po.print_after_signatures'] }}</span>
     {% endif %}
     {% if can_receive %}
     <a href="{{ url_for('purchases.receive', oid=po.id) }}" class="btn btn--sm btn--primary">

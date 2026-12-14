@@ -554,6 +554,13 @@ def _shows_manager(po):
         (po.status in PENDING or po.status == "rejected") and manager_signs())
 
 
+def printable(po):
+    """The sheet prints only once every signature is on it: logistics,
+    finance and, where that step is set up, the gerant -- the order is
+    then approved (and may be on its way in). Pending or rejected: no."""
+    return po.status not in PENDING and po.status != "rejected"
+
+
 def _deletable(po):
     """While nobody has fully signed it. An approved order is what the
     supplier was sent: it is not removed."""
@@ -946,6 +953,9 @@ def print_sheet(oid):
     if not _may_read():
         abort(403)
     po = _get_or_404(oid)
+    if not printable(po):
+        flash("error|" + get_t()["po.err.not_printable"])
+        return redirect(url_for("purchases.detail", oid=po.id))
     from blueprints.invoicing import invoice_settings
     return render_template("purchase_order_print.html", po=po, co=invoice_settings(),
                            show_manager=_shows_manager(po),
