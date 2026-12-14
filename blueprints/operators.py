@@ -3,7 +3,9 @@
 Not a list of its own any more: a driver is a person (blueprints.staff) and
 the fleets he drives for are Operator rows ticked on his file. This page lists
 those people, and each fleet's driver sheet (activity, vehicles, costs) still
-lives here. Read only: people are created and edited on the RH side only.
+lives here. A driver is added or edited from here too -- his person file,
+the driver part open -- by whoever may manage drivers (operations), as well
+as on the RH side.
 """
 from datetime import datetime
 

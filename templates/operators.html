@@ -6,8 +6,10 @@
 {% block page_title %}{{ t['nav.operators'] }}{% endblock %}
 
 {# The people who drive, seen from the fleets: one row per person, his fleets
-   listed, each one opening that fleet's driver sheet. Read only: people are
-   created and edited on the RH side, where the fleets are ticked. #}
+   listed, each one opening that fleet's driver sheet. Adding or editing a
+   driver opens his person file, the driver part open, fleets to tick --
+   for operations as for RH. #}
+{% set back = url_for('operators.index', fleet=active_fleet, archived='1' if show_archived else None) %}
 
 {% macro licence(r) -%}
 {%- if r.p.license_expires -%}
@@ -19,6 +21,14 @@
 
 {% block content %}
 <section class="card">
+    {% if has_perm('operator.create') or has_perm('staff.create') %}
+    <div class="card-header">
+        <span></span>
+        <a href="{{ url_for('staff.new', driver=1, next=back) }}" class="fab">
+            <span class="material-symbols-outlined">add</span> {{ t['operator.new'] }}
+        </a>
+    </div>
+    {% endif %}
     <form method="get" class="filter-bar">
         {% if filter_fleets|length > 1 %}
         {% set fl_opts = [] %}
@@ -42,6 +52,7 @@
                 <th>{{ t['operator.phone'] }}</th>
                 <th class="col-secondary">{{ t['staff.license_categories'] }}</th>
                 <th>{{ t['staff.license_expires'] }}</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
@@ -61,6 +72,12 @@
                 <td>{{ r.p.phone or '—' }}</td>
                 <td class="col-secondary">{{ r.p.license_categories or '—' }}</td>
                 <td>{{ licence(r) }}</td>
+                <td class="row-actions">
+                    {% if has_perm('operator.edit') or has_perm('staff.edit') %}
+                    <a href="{{ url_for('staff.edit', pid=r.p.id, next=back) }}" class="btn btn--sm btn--tonal btn--icon"
+                       title="{{ t['btn.edit'] }}" aria-label="{{ t['btn.edit'] }}"><span class="material-symbols-outlined">edit</span></a>
+                    {% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>

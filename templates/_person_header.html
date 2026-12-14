@@ -46,6 +46,11 @@
             <a href="{{ url_for('staff.profile', pid=p.id) }}" class="btn btn--sm btn--outlined">
                 <span class="material-symbols-outlined">group</span> {{ t['person.to_hr'] }}</a>
             {% endif %}
+            {# Operations edit their drivers here, while RH is not running. #}
+            {% if side == 'ops' and (has_perm('operator.edit') or has_perm('staff.edit')) %}
+            <a href="{{ url_for('staff.edit', pid=p.id, next=request.full_path) }}" class="btn btn--sm btn--tonal">
+                <span class="material-symbols-outlined">edit</span> {{ t['btn.edit'] }}</a>
+            {% endif %}
             {% if side == 'hr' and has_perm('staff.edit') %}
             {# The head's own fields: photo, name, kind. The rest is edited in its part of the file. #}
             <a href="{{ url_for('staff.edit_section', pid=p.id, section='head') }}" class="btn btn--sm btn--tonal"

@@ -500,7 +500,8 @@ def index():
 
 @staff_bp.route("/personnel/nouveau", methods=["GET", "POST"])
 @login_required
-@require_perm("staff.create")
+# RH makes people; operations may too, for drivers, while RH is not running.
+@require_any_perm("staff.create", "operator.create")
 def new():
     t = get_t()
     if request.method == "POST":
@@ -525,7 +526,7 @@ def new():
 
 @staff_bp.route("/personnel/<int:pid>/modifier", methods=["GET", "POST"])
 @login_required
-@require_perm("staff.edit")
+@require_any_perm("staff.edit", "operator.edit")
 def edit(pid):
     row = db.session.get(Staff, pid)
     if not row:
