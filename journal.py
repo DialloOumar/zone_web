@@ -50,10 +50,10 @@ def _in_usd(account):
     return account is not None and getattr(account, "currency", "GNF") == "USD"
 
 def _amount(x):
-    """Whole francs as before; a client's amount with cents keeps them."""
-    if isinstance(x, Decimal) and x != x.to_integral_value():
-        return x
-    return int(x or 0)
+    """An amount for the journal: whole francs print as before, an amount
+    with cents keeps them."""
+    d = Decimal(str(x or 0)).quantize(Decimal("0.01"))
+    return d if d != d.to_integral_value() else int(d)
 
 
 def _line(journal, kind, row, date, label, amount, debit, credit, piece=None,

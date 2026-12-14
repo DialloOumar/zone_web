@@ -436,7 +436,9 @@ def _read_bought_lines(types):
         if not desc:
             return None, t["maint.err.bought_desc"]
         try:
-            amount = int(parse_amount(raw_amt))
+            amount = parse_amount(raw_amt)
+            if amount is None:
+                raise ValueError
         except (TypeError, ValueError):
             amount = 0
         if amount <= 0:

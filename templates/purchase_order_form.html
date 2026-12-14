@@ -120,8 +120,8 @@
                         </select>
                     </td>
                     {% if not is_req %}
-                    <td><input data-money type="text" name="unit_price" inputmode="numeric" class="r" value="{{ l.unit_price }}" required></td>
-                    <td><input data-money type="text" name="discount" inputmode="numeric" class="r" value="{{ l.discount if l.discount and l.discount != '0' else '' }}" placeholder="0"></td>
+                    <td><input data-money type="text" name="unit_price" inputmode="decimal" class="r" value="{{ l.unit_price | money_field }}" required></td>
+                    <td><input data-money type="text" name="discount" inputmode="decimal" class="r" value="{{ l.discount | money_field if l.discount and l.discount != '0' else '' }}" placeholder="0"></td>
                     <td class="r po-amount">0</td>
                     {% endif %}
                     <td class="row-actions"><button type="button" class="btn btn--sm btn--tonal btn--icon po-remove" title="{{ t['btn.delete'] }}"><span class="material-symbols-outlined">close</span></button></td>
@@ -184,8 +184,8 @@
             </select>
         </td>
         {% if not is_req %}
-        <td><input data-money type="text" name="unit_price" inputmode="numeric" class="r" required></td>
-        <td><input data-money type="text" name="discount" inputmode="numeric" class="r" placeholder="0"></td>
+        <td><input data-money type="text" name="unit_price" inputmode="decimal" class="r" required></td>
+        <td><input data-money type="text" name="discount" inputmode="decimal" class="r" placeholder="0"></td>
         <td class="r po-amount">0</td>
         {% endif %}
         <td class="row-actions"><button type="button" class="btn btn--sm btn--tonal btn--icon po-remove" title="{{ t['btn.delete'] }}"><span class="material-symbols-outlined">close</span></button></td>

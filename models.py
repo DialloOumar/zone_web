@@ -16,7 +16,7 @@ Schema overview (25 tables, grouped):
   Config            AppSetting
 """
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
@@ -24,6 +24,27 @@ from sqlalchemy.orm import declared_attr
 from werkzeug.security import check_password_hash, generate_password_hash
 
 db = SQLAlchemy()
+
+
+_CENT = Decimal("0.01")
+
+
+def cents(x):
+    """Money to two places, from whatever arithmetic made it: an int, a
+    float (a quantity, hours) or a Decimal (a stored amount). None stays None."""
+    if x is None:
+        return None
+    if not isinstance(x, Decimal):
+        x = Decimal(str(x))
+    return x.quantize(_CENT, rounding=ROUND_HALF_UP)
+
+
+def times(a, b):
+    """a × b as money, where one side is a price and the other a quantity,
+    hours or a rate of either type."""
+    if a is None or b is None:
+        return None
+    return cents(Decimal(str(a)) * Decimal(str(b)))
 
 
 # ── Auth & access control ─────────────────────────────────────────────────────
@@ -122,7 +143,7 @@ class FleetRate(db.Model):
     id             = db.Column(db.Integer,    primary_key=True)
     fleet_id       = db.Column(db.Integer,    db.ForeignKey("fleets.id"), nullable=False)
     category_code  = db.Column(db.String(30), nullable=False)
-    rate_per_unit  = db.Column(db.Integer,    nullable=False)              # GNF per trip / hour
+    rate_per_unit  = db.Column(db.Numeric(18, 2),    nullable=False)              # GNF per trip / hour
     effective_from = db.Column(db.String(10), nullable=False)             # YYYY-MM-DD
     created_at     = db.Column(db.DateTime,   nullable=False, default=datetime.utcnow)
     created_by     = db.Column(db.Integer,    db.ForeignKey("users.id"), nullable=True)
@@ -274,7 +295,7 @@ class VehicleCategory(db.Model):
     #   "hours_index"  → enter hour-meter index start/end; hours = end - start
     tracking                    = db.Column(db.String(20),  nullable=False, default="trips")
     default_baseline_l_per_unit = db.Column(db.Float,       nullable=True)                # L/trip or L/hour
-    default_cost_per_unit       = db.Column(db.Integer,     nullable=True)                # GNF per unit, for perte d'exploitation
+    default_cost_per_unit       = db.Column(db.Numeric(18, 2),     nullable=True)                # GNF per unit, for perte d'exploitation
     icon                        = db.Column(db.String(30),  nullable=True)
     # Optional: a drawing from static/images/vehicle-defaults/ (the file name),
     # for vehicles of this category that have no photo of their own.
@@ -303,7 +324,7 @@ class Vehicle(db.Model):
     site_id                       = db.Column(db.Integer,   db.ForeignKey("sites.id"), nullable=True)
     baseline_l_per_unit_override  = db.Column(db.Float,     nullable=True)
     tonnage                       = db.Column(db.Float,     nullable=True)   # tonnes
-    cost_per_unit_override        = db.Column(db.Integer,   nullable=True)
+    cost_per_unit_override        = db.Column(db.Numeric(18, 2),   nullable=True)
     # Optional default driver — a real link to a registered Operator (same
     # fleet), used to pre-fill the conducteur on a new daily entry.
     default_operator_id           = db.Column(db.Integer,   db.ForeignKey("operators.id"), nullable=True)
@@ -693,7 +714,7 @@ class StaffSalary(db.Model):
     id           = db.Column(db.Integer, primary_key=True)
     staff_id     = db.Column(db.Integer, db.ForeignKey("staff.id"), nullable=False, index=True)
     effective_on = db.Column(db.String(10), nullable=False)    # YYYY-MM-DD
-    amount       = db.Column(db.Integer, nullable=False)       # GNF a month
+    amount       = db.Column(db.Numeric(18, 2), nullable=False)       # GNF a month
     reason       = db.Column(db.String(20), nullable=False)
     # The contract it was given with, when typed on a new contract's form: a
     # contract deleted as a mistake takes its salary line with it.
@@ -770,7 +791,7 @@ class StaffSalaryAllowance(db.Model):
     id           = db.Column(db.Integer, primary_key=True)
     salary_id    = db.Column(db.Integer, db.ForeignKey("staff_salaries.id"), nullable=False, index=True)
     allowance_id = db.Column(db.Integer, db.ForeignKey("pay_allowances.id"), nullable=False)
-    amount       = db.Column(db.Integer, nullable=False)        # GNF a month
+    amount       = db.Column(db.Numeric(18, 2), nullable=False)        # GNF a month
 
     salary    = db.relationship("StaffSalary", back_populates="allowances")
     allowance = db.relationship("PayAllowance")
@@ -791,8 +812,8 @@ class PaySetting(db.Model):
     # Rates in percent: 5 means 5 %.
     cnss_employee_rate  = db.Column(db.Numeric(6, 3), nullable=False)
     cnss_employer_rate  = db.Column(db.Numeric(6, 3), nullable=False)
-    cnss_ceiling        = db.Column(db.Integer)          # GNF a month, none = no ceiling
-    cnss_floor          = db.Column(db.Integer)          # GNF a month, none = no floor
+    cnss_ceiling        = db.Column(db.Numeric(18, 2))          # GNF a month, none = no ceiling
+    cnss_floor          = db.Column(db.Numeric(18, 2))          # GNF a month, none = no floor
     vf_rate             = db.Column(db.Numeric(6, 3), nullable=False, default=0)   # versement forfaitaire
     ta_rate             = db.Column(db.Numeric(6, 3), nullable=False, default=0)   # taxe d'apprentissage
     note                = db.Column(db.String(255))
@@ -817,7 +838,7 @@ class PayRtsBracket(db.Model):
 
     id         = db.Column(db.Integer, primary_key=True)
     setting_id = db.Column(db.Integer, db.ForeignKey("pay_settings.id"), nullable=False, index=True)
-    lower      = db.Column(db.Integer, nullable=False)      # GNF a month
+    lower      = db.Column(db.Numeric(18, 2), nullable=False)      # GNF a month
     rate       = db.Column(db.Numeric(6, 3), nullable=False)  # percent
 
     setting = db.relationship("PaySetting", back_populates="brackets")
@@ -894,7 +915,7 @@ class PayRunAdjustment(db.Model):
     staff_id   = db.Column(db.Integer, db.ForeignKey("staff.id"), nullable=False, index=True)
     kind       = db.Column(db.String(6), nullable=False)
     label      = db.Column(db.String(120), nullable=False)
-    amount     = db.Column(db.Integer, nullable=False)       # GNF, always positive
+    amount     = db.Column(db.Numeric(18, 2), nullable=False)       # GNF, always positive
     taxable    = db.Column(db.Boolean, nullable=False, default=True)
     cnss       = db.Column(db.Boolean, nullable=False, default=True)
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
@@ -1096,6 +1117,9 @@ class MaintenanceRule(db.Model):
     created_by       = db.Column(db.Integer,     db.ForeignKey("users.id"), nullable=True)
     created_at       = db.Column(db.DateTime,    nullable=False, default=datetime.utcnow)
 
+    # The fleet a rule is scoped to, read by its edit form.
+    fleet = db.relationship("Fleet")
+
 
 class ServiceType(db.Model):
     """A kind of service -- vidange, filtres, pneus, réparation -- kept by
@@ -1128,7 +1152,7 @@ class ServicePartPurchase(db.Model):
     description  = db.Column(db.String(160), nullable=False)
     quantity     = db.Column(db.Float,       nullable=False, default=1)
     supplier     = db.Column(db.String(120))                   # in words: the seller
-    amount       = db.Column(db.Integer,     nullable=False)   # GNF, paid or to pay
+    amount       = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF, paid or to pay
     state        = db.Column(db.String(12),  nullable=False, default="pending", index=True)  # pending | settled | refused
     expense_id   = db.Column(db.Integer,     db.ForeignKey("expenses.id"), nullable=True, unique=True)
     refused_note = db.Column(db.String(255))
@@ -1298,7 +1322,7 @@ class Expense(DriverLink, db.Model):
     label                 = db.Column(db.String(120), nullable=True)                              # name of the cost — required when there is no vehicle
     category              = db.Column(db.String(40), nullable=False)                              # fuel | accident | lavage | autre | entretien (system)
     date                  = db.Column(db.String(10), nullable=False)
-    amount                = db.Column(db.Integer,    nullable=False)                              # GNF
+    amount                = db.Column(db.Numeric(18, 2),    nullable=False)                              # GNF
     liters                = db.Column(db.Float,      nullable=True)                               # for fuel category
     # How many of whatever was bought, when the voucher says so ("5 ampoules").
     # A note on the cost, nothing more: it moves no stock and joins to nothing.
@@ -1388,7 +1412,7 @@ class ExpenseShare(db.Model):
     id         = db.Column(db.Integer, primary_key=True)
     expense_id = db.Column(db.Integer, db.ForeignKey("expenses.id", ondelete="CASCADE"), nullable=False, index=True)
     vehicle_id = db.Column(db.Integer, db.ForeignKey("vehicles.id"), nullable=False, index=True)
-    amount     = db.Column(db.Integer, nullable=False)   # GNF
+    amount     = db.Column(db.Numeric(18, 2), nullable=False)   # GNF
 
     expense = db.relationship("Expense", back_populates="shares")
     vehicle = db.relationship("Vehicle")
@@ -1447,7 +1471,7 @@ class CashAccount(db.Model):
     # Lines dated before that day are already in it, so the balance counts
     # from there. Never set on an account that is owed back: that one has
     # no money of its own, only a debt.
-    opening_balance = db.Column(db.Integer)                 # GNF
+    opening_balance = db.Column(db.Numeric(18, 2))                 # GNF
     opening_date    = db.Column(db.String(10))              # YYYY-MM-DD
     sort_order   = db.Column(db.Integer,     nullable=False, default=0)
     is_active    = db.Column(db.Boolean,     nullable=False, default=True)
@@ -1477,7 +1501,7 @@ class AccountDeposit(db.Model):
     id          = db.Column(db.Integer,     primary_key=True)
     account_id  = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=False, index=True)
     date        = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
-    amount      = db.Column(db.Integer,     nullable=False)   # GNF
+    amount      = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF
     currency    = db.Column(db.String(5),   nullable=False, default="GNF")
     method      = db.Column(db.String(20),  nullable=False)   # transfer | cheque | cash | mobile_money | other
     reference   = db.Column(db.String(60))                    # transfer ref., cheque no.
@@ -1512,7 +1536,7 @@ class CashTransfer(db.Model):
     id           = db.Column(db.Integer,     primary_key=True)
     account_id   = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=False, index=True)
     date         = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD, the day it was sent
-    amount       = db.Column(db.Integer,     nullable=False)   # GNF
+    amount       = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF
     method       = db.Column(db.String(20),  nullable=False)   # cash | mobile_money | transfer | cheque
     reference    = db.Column(db.String(60))
     note         = db.Column(db.String(255))
@@ -1551,7 +1575,7 @@ class AccountTransfer(db.Model):
     account_id    = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=False, index=True)  # from
     to_account_id = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=False, index=True)
     date          = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
-    amount        = db.Column(db.Integer,     nullable=False)   # GNF
+    amount        = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF
     method        = db.Column(db.String(20),  nullable=False)   # transfer | cheque | mobile_money | other
     reference     = db.Column(db.String(60))
     note          = db.Column(db.String(255))
@@ -1587,7 +1611,7 @@ class CashMovement(db.Model):
     id         = db.Column(db.Integer,     primary_key=True)
     kind       = db.Column(db.String(20),  nullable=False, default="depot")  # depot | retrait | avance | prime | salaire
     date       = db.Column(db.String(10),  nullable=False)              # YYYY-MM-DD
-    amount     = db.Column(db.Integer,     nullable=False)              # GNF
+    amount     = db.Column(db.Numeric(18, 2),     nullable=False)              # GNF
     currency   = db.Column(db.String(5),   nullable=False, default="GNF")
     account_id = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=True)
     source     = db.Column(db.String(120), nullable=True)   # free-text note, kept from before
@@ -1811,7 +1835,7 @@ class BankCharge(db.Model):
     id          = db.Column(db.Integer,     primary_key=True)
     account_id  = db.Column(db.Integer,     db.ForeignKey("cash_accounts.id"), nullable=False, index=True)
     date        = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
-    amount      = db.Column(db.Integer,     nullable=False)   # GNF
+    amount      = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF
     currency    = db.Column(db.String(5),   nullable=False, default="GNF")
     method      = db.Column(db.String(20),  nullable=False)   # transfer | cheque | other
     reference   = db.Column(db.String(60))                    # cheque no., transfer ref.
@@ -1958,7 +1982,7 @@ class ClientRate(db.Model):
     id             = db.Column(db.Integer,    primary_key=True)
     client_id      = db.Column(db.Integer,    db.ForeignKey("clients.id"),  nullable=False, index=True)
     vehicle_id     = db.Column(db.Integer,    db.ForeignKey("vehicles.id"), nullable=False, index=True)
-    rate_per_unit  = db.Column(db.Integer,    nullable=False)              # GNF per trip / hour
+    rate_per_unit  = db.Column(db.Numeric(18, 2),    nullable=False)              # GNF per trip / hour
     effective_from = db.Column(db.String(10), nullable=False)              # YYYY-MM-DD
     created_at     = db.Column(db.DateTime,   nullable=False, default=datetime.utcnow)
     created_by     = db.Column(db.Integer,    db.ForeignKey("users.id"), nullable=True)
@@ -1982,7 +2006,7 @@ class SupplierRate(db.Model):
     supplier_id    = db.Column(db.Integer,    db.ForeignKey("suppliers.id"), nullable=False, index=True)
     vehicle_id     = db.Column(db.Integer,    db.ForeignKey("vehicles.id"),  nullable=False, index=True)
     basis          = db.Column(db.String(5),  nullable=False, default="unit")  # unit | month
-    rate           = db.Column(db.Integer,    nullable=False)                  # GNF per unit, or per month
+    rate           = db.Column(db.Numeric(18, 2),    nullable=False)                  # GNF per unit, or per month
     effective_from = db.Column(db.String(10), nullable=False)                  # YYYY-MM-DD
     created_at     = db.Column(db.DateTime,   nullable=False, default=datetime.utcnow)
     created_by     = db.Column(db.Integer,    db.ForeignKey("users.id"), nullable=True)
@@ -2050,7 +2074,7 @@ class BillingTagRate(db.Model):
 
     id             = db.Column(db.Integer,    primary_key=True)
     tag_id         = db.Column(db.Integer,    db.ForeignKey("billing_tags.id"), nullable=False, index=True)
-    rate_per_unit  = db.Column(db.Integer,    nullable=False)              # GNF per trip / hour
+    rate_per_unit  = db.Column(db.Numeric(18, 2),    nullable=False)              # GNF per trip / hour
     effective_from = db.Column(db.String(10), nullable=False)              # YYYY-MM-DD
     created_at     = db.Column(db.DateTime,   nullable=False, default=datetime.utcnow)
     created_by     = db.Column(db.Integer,    db.ForeignKey("users.id"), nullable=True)
@@ -2792,7 +2816,7 @@ class Part(db.Model):
         the last price paid when nothing is left to average, and to None when
         the part has never been priced at all.
         """
-        qty = value = 0.0
+        qty, value = 0.0, Decimal(0)
         last_price = None
         for m in self._ordered_movements():
             if date_str is not None and m.date > date_str:
@@ -2807,10 +2831,10 @@ class Part(db.Model):
                 price = None
             if price is not None:
                 qty += m.quantity
-                value += price * m.quantity
+                value += times(price, m.quantity)
                 last_price = price
         if qty > 0:
-            return int(round(value / qty))
+            return cents(value / Decimal(str(qty)))
         return last_price
 
     @property
@@ -2834,7 +2858,7 @@ class Part(db.Model):
         """What one store's shelf of it is worth, at that store's own prices;
         None when that store has never priced it."""
         avg = self.average_cost_as_of(None, store_id)
-        return int(round(self.quantity_in(store_id) * avg)) if avg is not None else None
+        return times(self.quantity_in(store_id), avg) if avg is not None else None
 
     def below_reorder_among(self, store_ids):
         """True when one of these stores has reached the level it set."""
@@ -2892,8 +2916,8 @@ class StockMovement(db.Model):
     kind        = db.Column(db.String(20),  nullable=False)   # initial|entree|sortie|retour|inventaire|transfert_out|transfert_in
     date        = db.Column(db.String(10),  nullable=False)   # YYYY-MM-DD
     quantity    = db.Column(db.Float,       nullable=False)   # positive; sign from kind
-    unit_price  = db.Column(db.Integer,     nullable=True)    # GNF paid — entrée / initial
-    unit_value  = db.Column(db.Integer,     nullable=True)    # GNF frozen average — sortie / retour
+    unit_price  = db.Column(db.Numeric(18, 2),     nullable=True)    # GNF paid — entrée / initial
+    unit_value  = db.Column(db.Numeric(18, 2),     nullable=True)    # GNF frozen average — sortie / retour
     supplier    = db.Column(db.String(120), nullable=True)
     note        = db.Column(db.String(255), nullable=True)
     # Set on a sortie (or a retour): the service the parts went to
@@ -2924,7 +2948,7 @@ class StockMovement(db.Model):
     def value(self):
         """What this movement is worth in GNF, or None when no price is known."""
         price = self.unit_price if self.unit_price is not None else self.unit_value
-        return int(round(price * self.quantity)) if price is not None else None
+        return times(price, self.quantity) if price is not None else None
 
     @property
     def ecart(self):
@@ -3022,9 +3046,9 @@ class PurchaseOrder(db.Model):
     rejected_at    = db.Column(db.DateTime,    nullable=True)
     rejected_reason = db.Column(db.String(255), nullable=True)
     rejections     = db.Column(db.Integer,     nullable=False, default=0)   # how many times it was sent back
-    total_gross    = db.Column(db.Integer,     nullable=False, default=0)   # before discounts
-    total_discount = db.Column(db.Integer,     nullable=False, default=0)
-    total          = db.Column(db.Integer,     nullable=False, default=0)
+    total_gross    = db.Column(db.Numeric(18, 2),     nullable=False, default=0)   # before discounts
+    total_discount = db.Column(db.Numeric(18, 2),     nullable=False, default=0)
+    total          = db.Column(db.Numeric(18, 2),     nullable=False, default=0)
     note           = db.Column(db.String(255), nullable=True)
     created_at     = db.Column(db.DateTime,    nullable=False, default=datetime.utcnow)
 
@@ -3091,7 +3115,7 @@ class PurchaseOrder(db.Model):
         total = 0
         for l in self.lines:
             if l.part_id:
-                total += int(round((l.received_qty or 0) * l.stock_unit_price))
+                total += times(l.received_qty or 0, l.stock_unit_price or 0)
             elif l.received_qty:
                 total += l.amount
         return total
@@ -3126,9 +3150,9 @@ class PurchaseOrderLine(db.Model):
     # written; empty and 1 when bought in the part's own unit.
     buy_unit    = db.Column(db.String(20),  nullable=True)
     factor      = db.Column(db.Float,       nullable=False, default=1)
-    unit_price  = db.Column(db.Integer,     nullable=False)   # GNF, per buying unit
-    discount    = db.Column(db.Integer,     nullable=False, default=0)   # GNF, on the line
-    amount      = db.Column(db.Integer,     nullable=False)   # quantity × price − discount
+    unit_price  = db.Column(db.Numeric(18, 2),     nullable=False)   # GNF, per buying unit
+    discount    = db.Column(db.Numeric(18, 2),     nullable=False, default=0)   # GNF, on the line
+    amount      = db.Column(db.Numeric(18, 2),     nullable=False)   # quantity × price − discount
     received_qty = db.Column(db.Float,      nullable=False, default=0)   # in the part's unit
     # For a line that is a new article, not yet in the catalogue: the unit it
     # will be counted in once it is created at receipt.
@@ -3158,7 +3182,7 @@ class PurchaseOrderLine(db.Model):
     @property
     def stock_unit_price(self):
         """What one unit of stock cost on this line, discount included."""
-        return int(round(self.amount / self.stock_qty)) if self.stock_qty else self.unit_price
+        return cents(Decimal(str(self.amount)) / Decimal(str(self.stock_qty))) if self.stock_qty else self.unit_price
 
     @property
     def receive_store_id(self):

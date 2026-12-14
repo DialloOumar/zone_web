@@ -39,13 +39,13 @@
 
     <div class="form-row">
         <div class="field">
-            <input data-money type="text" inputmode="numeric" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
-                   value="{{ request.form.get('amount') or (row.amount if is_edit else '') }}">
+            <input data-money type="text" inputmode="decimal" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}" required
+                   value="{{ request.form.get('amount') or (row.amount | money_field if is_edit else '') }}">
             <label for="amount">{{ t['invoice.amount'] }}</label>
         </div>
         <div class="field">
-            <input data-money type="text" inputmode="numeric" id="fee" name="fee" placeholder=" "
-                   value="{{ request.form.get('fee') or (row.fee_charge.amount if is_edit and row.fee_charge else '') }}">
+            <input data-money type="text" inputmode="decimal" id="fee" name="fee" placeholder=" "
+                   value="{{ request.form.get('fee') or (row.fee_charge.amount | money_field if is_edit and row.fee_charge else '') }}">
             <label for="fee">{{ t['move.fee'] }} {{ hint(t['form.optional'], t['move.fee_hint']) }}</label>
         </div>
     </div>

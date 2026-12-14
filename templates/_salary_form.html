@@ -16,8 +16,8 @@
         </div>
         <div class="field">
             {% set amt = v('amount') %}
-            <input data-money type="text" inputmode="numeric" id="amount" name="amount" placeholder=" " required
-                   value="{{ (amt|int(0) | num) if amt and not posted else amt }}">
+            <input data-money type="text" inputmode="decimal" id="amount" name="amount" placeholder=" " required
+                   value="{{ (amt | money_field) if amt and not posted else amt }}">
             <label for="amount">{{ t['salary.amount'] }} ({{ currency }})</label>
         </div>
     </div>
@@ -28,8 +28,8 @@
         {% set fname = 'allow_' ~ a.id %}
         {% set av = request.form.get(fname, '') if posted else (allow_values.get(a.id) or '') %}
         <div class="field">
-            <input data-money type="text" inputmode="numeric" id="{{ fname }}" name="{{ fname }}" placeholder=" "
-                   value="{{ (av|int(0) | num) if av and not posted else av }}">
+            <input data-money type="text" inputmode="decimal" id="{{ fname }}" name="{{ fname }}" placeholder=" "
+                   value="{{ (av | money_field) if av and not posted else av }}">
             <label for="{{ fname }}">{{ a.name }} ({{ currency }})</label>
         </div>
         {% endfor %}

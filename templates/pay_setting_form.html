@@ -13,7 +13,7 @@
 {%- endif -%}
 {%- endmacro %}
 {% macro rate_v(name) -%}{% set x = v(name) %}{{ x|qty if x and not posted else x }}{%- endmacro %}
-{% macro money_v(name) -%}{% set x = v(name) %}{{ (x|int(0)|num) if x and not posted else x }}{%- endmacro %}
+{% macro money_v(name) -%}{% set x = v(name) %}{{ (x | money_field) if x and not posted else x }}{%- endmacro %}
 
 {% block content %}
 <section class="card" style="max-width: 860px;">
@@ -45,11 +45,11 @@
         </div>
         <div class="form-row">
             <div class="field">
-                <input data-money type="text" inputmode="numeric" id="cnss_ceiling" name="cnss_ceiling" placeholder=" " value="{{ money_v('cnss_ceiling') }}">
+                <input data-money type="text" inputmode="decimal" id="cnss_ceiling" name="cnss_ceiling" placeholder=" " value="{{ money_v('cnss_ceiling') }}">
                 <label for="cnss_ceiling">{{ t['payset.cnss_ceiling'] }} ({{ currency }})</label>
             </div>
             <div class="field">
-                <input data-money type="text" inputmode="numeric" id="cnss_floor" name="cnss_floor" placeholder=" " value="{{ money_v('cnss_floor') }}">
+                <input data-money type="text" inputmode="decimal" id="cnss_floor" name="cnss_floor" placeholder=" " value="{{ money_v('cnss_floor') }}">
                 <label for="cnss_floor">{{ t['payset.cnss_floor'] }} ({{ currency }})</label>
             </div>
         </div>
@@ -74,7 +74,7 @@
         {% set from_row = row if row is not none else source %}
         {% set lowers = [] %}{% set rates = [] %}
         {% if from_row is not none %}
-        {% for b in from_row.brackets %}{% set _ = lowers.append(b.lower|num) %}{% set _ = rates.append(b.rate|qty) %}{% endfor %}
+        {% for b in from_row.brackets %}{% set _ = lowers.append(b.lower|money_field) %}{% set _ = rates.append(b.rate|qty) %}{% endfor %}
         {% endif %}
         {% endif %}
         <table class="data-table rts-steps">
@@ -82,7 +82,7 @@
             <tbody data-rts-body>
                 {% for i in range([lowers|length, 1]|max) %}
                 <tr>
-                    <td><input data-money type="text" inputmode="numeric" name="rts_lower" value="{{ lowers[i] if i < lowers|length else '' }}" aria-label="{{ t['payset.rts_from'] }}"></td>
+                    <td><input data-money type="text" inputmode="decimal" name="rts_lower" value="{{ lowers[i] if i < lowers|length else '' }}" aria-label="{{ t['payset.rts_from'] }}"></td>
                     <td><input type="text" inputmode="decimal" name="rts_rate" value="{{ rates[i] if i < rates|length else '' }}" aria-label="{{ t['payset.rts_rate'] }}"></td>
                     <td class="row-actions"><button type="button" class="btn btn--sm btn--tonal btn--icon" data-rts-remove title="{{ t['btn.delete'] }}" aria-label="{{ t['btn.delete'] }}"><span class="material-symbols-outlined">delete</span></button></td>
                 </tr>

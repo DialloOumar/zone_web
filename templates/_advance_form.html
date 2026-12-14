@@ -45,8 +45,8 @@
         </div>
         <div class="field">
             {% set amt = v('amount') %}
-            <input data-money type="text" inputmode="numeric" id="amount" name="amount" placeholder=" " required
-                   value="{{ (amt|int(0) | num) if amt and not posted else amt }}">
+            <input data-money type="text" inputmode="decimal" id="amount" name="amount" placeholder=" " required
+                   value="{{ (amt | money_field) if amt and not posted else amt }}">
             <label for="amount">{{ t['expense.amount'] }}</label>
         </div>
     </div>

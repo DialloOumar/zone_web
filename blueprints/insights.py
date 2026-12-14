@@ -19,7 +19,7 @@ from flask import Blueprint, render_template, request
 from flask_login import login_required
 
 from app import current_user_fleet_ids, require_perm
-from models import DailyEntry, Expense, ExpenseShare, Fleet, FuelMovement, Vehicle, db
+from models import cents, DailyEntry, Expense, ExpenseShare, Fleet, FuelMovement, Vehicle, db
 
 insights_bp = Blueprint("insights", __name__)
 
@@ -98,7 +98,7 @@ def _aggregate(vehicle_ids, month):
         .filter(Expense.date.like(like))
         .group_by(Expense.vehicle_id).all()
     ):
-        other[vid] = int(amount or 0)
+        other[vid] = cents(amount or 0)
     # ...plus each machine's share of the costs split over several.
     for vid, amount in (
         db.session.query(ExpenseShare.vehicle_id, co(db.func.sum(ExpenseShare.amount), 0))
@@ -108,7 +108,7 @@ def _aggregate(vehicle_ids, month):
         .filter(Expense.date.like(like))
         .group_by(ExpenseShare.vehicle_id).all()
     ):
-        other[vid] = other.get(vid, 0) + int(amount or 0)
+        other[vid] = other.get(vid, 0) + cents(amount or 0)
     # Supplier bills linked to a machine are not counted here: the link says
     # which machines a bill concerns, it is not a share of their cost.
 
@@ -121,7 +121,7 @@ def _aggregate(vehicle_ids, month):
         .filter(Expense.date.like(like))
         .group_by(Expense.vehicle_id).all()
     ):
-        maint[vid] = int(amount or 0)
+        maint[vid] = cents(amount or 0)
 
     # All-time last activity (idle detection is "as of today", not period-bound).
     last = dict(
@@ -188,8 +188,8 @@ def index():
             cost_rows.append({
                 "v": v, "fuel": fuel_cost, "maint": maint_cost, "other": other_cost,
                 "total": total, "units": units, "unit_type": unit_type, "km": km,
-                "per_unit": (total / units) if units else None,
-                "per_km": (total / km) if km else None,
+                "per_unit": (float(total) / units) if units else None,
+                "per_km": (float(total) / km) if km else None,
             })
 
         # 3. Idle / under-utilised — active vehicles only.
@@ -218,9 +218,10 @@ def index():
     top_cost = cost_rows[:10]
     cost_chart = {
         "labels": [r["v"].code for r in top_cost],
-        "fuel": [r["fuel"] for r in top_cost],
-        "maint": [r["maint"] for r in top_cost],
-        "other": [r["other"] for r in top_cost],
+        # Plain numbers for the chart: a Decimal would reach it as a string.
+        "fuel": [float(r["fuel"] or 0) for r in top_cost],
+        "maint": [float(r["maint"] or 0) for r in top_cost],
+        "other": [float(r["other"] or 0) for r in top_cost],
     }
 
     return render_template(

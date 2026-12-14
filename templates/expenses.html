@@ -245,7 +245,7 @@
                 <td class="row-actions">
                     {% if has_perm('expense.create') %}
                     <form method="post" action="{{ url_for('expenses.transfer_receive', tid=x.id) }}" class="transfer-receive">
-                        <input data-money type="text" inputmode="numeric" name="amount" required
+                        <input data-money type="text" inputmode="decimal" name="amount" required
                                placeholder="{{ t['transfer.counted'] }}" aria-label="{{ t['transfer.counted'] }}">
                         <button type="submit" class="btn btn--sm btn--primary">
                             <span class="material-symbols-outlined">check</span> {{ t['transfer.receive'] }}

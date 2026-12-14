@@ -175,10 +175,10 @@ def _valid_date(s):
 
 
 def _amount(raw, t, cents=False):
-    """A money field as it gets typed — grouped digits and all. A bill and
-    its instalments take cents (1 500 000,50); a bank charge is whole francs.
+    """A money field as it gets typed — grouped digits and all. Cents are
+    taken everywhere (1 500 000,50).
     Returns (number, None) or (None, error)."""
-    value = parse_money(raw) if cents else parse_amount(raw)
+    value = parse_money(raw)
     if value is None:
         return None, t["invoice.err.amount"]
     return value, None
@@ -1233,19 +1233,19 @@ def supplier_machine(sid):
             error = t["client.err.machine"]
         elif basis not in LEASE_BASES:
             error = t["lease.err.basis"]
-        elif not raw.isdigit() or int(raw) <= 0:
+        elif parse_money(raw) is None or parse_money(raw) <= 0:
             error = t["lease.err.rate"]
         elif not _valid_date(eff):
             error = t["client.err.date"]
         else:
             moved = v.supplier_id != row.id
             v.supplier_id = row.id
-            rate = int(raw)
+            rate = parse_money(raw)
             if billing.lease_on(book, v.id, eff) != (basis, rate):
                 db.session.add(SupplierRate(supplier_id=row.id, vehicle_id=v.id, basis=basis, rate=rate,
                                             effective_from=eff, created_by=current_user.id))
             log_action("UPDATE", "supplier", resource_id=row.id,
-                       detail="%s %s for supplier '%s' at %d per %s from %s"
+                       detail="%s %s for supplier '%s' at %s per %s from %s"
                               % ("Added" if moved else "Rated", v.code, row.name, rate, basis, eff))
             db.session.commit()
             flash("success|" + t["client.machine_saved"])

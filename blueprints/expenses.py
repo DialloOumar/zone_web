@@ -10,6 +10,7 @@ balance. Fuel used to be here too; it is litres in the citerne module now and
 carries no money at all.
 """
 import calendar
+from decimal import Decimal
 from datetime import date, datetime
 
 from flask import (Blueprint, abort, flash, redirect, render_template,
@@ -21,7 +22,7 @@ from app import (cashier_only, current_user_fleet_ids, get_t, has_perm, is_modal
                  submit_change, with_current_fleet)
 from blueprints.notifications import notify
 from ledger import charge_accounts, ensure_purse_account, read_code
-from models import (CashAccount, CashMovement, CashTransfer, Expense, ExpenseShare, Fleet, ServicePartPurchase, Site,
+from models import (cents, CashAccount, CashMovement, CashTransfer, Expense, ExpenseShare, Fleet, ServicePartPurchase, Site,
                     Staff, SupplierInvoice, SupplierPayment, Vehicle, db)
 
 expenses_bp = Blueprint("expenses", __name__)
@@ -77,10 +78,10 @@ SHARES_KEY = "_vehicle_ids"
 
 
 def split_evenly(amount, n):
-    """`amount` in n whole-franc parts that add up exactly: the first few
-    take the odd francs."""
-    base, extra = divmod(int(amount), n)
-    return [base + (1 if i < extra else 0) for i in range(n)]
+    """`amount` in n parts, to the cent, that add up exactly: the first few
+    take the odd cents."""
+    base, extra = divmod(int(cents(amount) * 100), n)
+    return [Decimal(base + (1 if i < extra else 0)) / 100 for i in range(n)]
 
 
 def sync_vehicle_shares(expense, vehicle_ids):
@@ -516,8 +517,8 @@ def till_opening():
     if not d or not d.value:
         return 0, None
     try:
-        return int(a.value) if a and a.value else 0, d.value
-    except ValueError:
+        return (Decimal(a.value) if a and a.value else 0), d.value
+    except (ArithmeticError, ValueError):
         return 0, d.value
 
 
@@ -576,7 +577,7 @@ def account_balances():
     per = {}
     for acc_id, kind, amount in rows:
         e = per.setdefault(acc_id, {"in": 0, "out": 0})
-        e["in" if kind == "depot" else "out"] += int(amount or 0)
+        e["in" if kind == "depot" else "out"] += cents(amount or 0)
     out = []
     for acc in CashAccount.query.order_by(CashAccount.sort_order,
                                           CashAccount.name).all():
@@ -775,7 +776,9 @@ def opening():
         raw = (request.form.get("opening_balance") or "").strip().replace("−", "-")
         new_day = (request.form.get("opening_date") or "").strip()
         try:
-            new_amount = int(parse_amount(raw)) if raw else 0
+            new_amount = parse_amount(raw) if raw else 0
+            if new_amount is None:
+                raise ValueError
         except (TypeError, ValueError):
             new_amount, error = None, t["expense.err.amount"]
         if not error and not _valid_date(new_day):

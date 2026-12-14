@@ -40,7 +40,7 @@ from blueprints.expenses import PAYMENT_METHODS, active_accounts, method_error, 
 from ledger import ensure_client_account, labels_for, read_code, revenue_accounts
 from models import (AppSetting, BillingTag, BillingTagRate, CashAccount, Client, ClientInvoice,
                     ClientInvoiceLine, PurchaseOrder, ClientPayment, ClientRate, DailyEntry,
-                    LedgerAccount, Vehicle, VehicleTag, db)
+                    LedgerAccount, Vehicle, VehicleTag, cents, db, times)
 
 invoicing_bp = Blueprint("invoicing", __name__)
 
@@ -175,11 +175,11 @@ def _period_lines(client, start, end):
             dim = billing.days_in_month(key[3] + "-01")
             g["units"] = sum(month_days[key].values())
             # The day price as the paper shows it; the amount from the exact
-            # fraction, rounded once, whole francs or dollars.
+            # fraction, rounded once, to the cent.
             g["rate"] = (Decimal(g["monthly"]) / Decimal(dim)).quantize(Decimal("0.01"))
-            g["amount"] = Decimal(int(round(g["monthly"] * g["units"] / dim)))
+            g["amount"] = cents(Decimal(str(g["monthly"])) * Decimal(str(g["units"])) / Decimal(dim))
         else:
-            g["amount"] = Decimal(int(round(g["units"] * g["rate"]))) if g["rate"] is not None else Decimal(0)
+            g["amount"] = times(g["units"], g["rate"]) if g["rate"] is not None else Decimal(0)
         lines.append(g)
     lines.sort(key=lambda g: (g["vehicle_code"], Decimal(g["rate"] or 0)))
     any_missing = any(g["rate"] is None for g in lines)
@@ -660,10 +660,6 @@ def client_detail(cid):
                            f=cr.figures(row, date_from, date_to, today))
 
 
-def _clean_rate(raw):
-    return (raw or "").replace(" ", "").replace(" ", "").replace(" ", "").strip()
-
-
 def _get_client_or_404(cid):
     row = db.session.get(Client, cid)
     if not row:
@@ -807,12 +803,11 @@ def _tarifs_url():
 def _save_tag_price(tag, raw, eff, t):
     """Append a dated price to the tarif when it differs from the one already
     in force that day. Returns an error text or None."""
-    raw = _clean_rate(raw)
-    if not raw.isdigit() or int(raw) <= 0:
+    rate = parse_money(raw)
+    if rate is None or rate <= 0:
         return t["client.err.rate"]
     if not _valid_date(eff):
         return t["client.err.date"]
-    rate = int(raw)
     pairs = [(r.effective_from, r.rate_per_unit) for r in tag.prices]
     if rate != billing.latest(pairs, eff):
         db.session.add(BillingTagRate(tag_id=tag.id, rate_per_unit=rate,

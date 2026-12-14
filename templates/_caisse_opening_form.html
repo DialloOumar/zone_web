@@ -5,7 +5,7 @@
     <div class="form-row">
         <div class="field">
             <input data-money data-money-signed type="text" inputmode="text" id="opening_balance" name="opening_balance" placeholder=" "
-                   value="{{ request.form.get('opening_balance') or (amount if day else '') }}">
+                   value="{{ request.form.get('opening_balance') or (amount | money_field if day else '') }}">
             <label for="opening_balance">{{ t['caisse.opening_amount'] }} {{ hint('', t['caisse.opening_amount_hint']) }}</label>
         </div>
         <div class="field">

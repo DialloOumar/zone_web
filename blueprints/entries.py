@@ -589,7 +589,10 @@ def supplier():
     """The old address of a lessor's entries: they live on the supplier's
     page now, as a tab, with the same filters."""
     sid = request.args.get("sid", type=int)
-    args = {k: v for k, v in request.args.items() if k != "sid"}
+    if not sid:
+        # No lessor named: the suppliers' list, where each has the tab.
+        return redirect(url_for("supplier_invoices.suppliers"))
+    args = {k: v for k, v in request.args.items() if k not in ("sid", "tab")}
     return redirect(url_for("supplier_reports.detail", sid=sid, tab="saisies", **args))
 
 

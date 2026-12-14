@@ -139,7 +139,7 @@
             {% for b in bought_rows if b.service_type == rt %}
             {% if b.state != 'pending' %}
             <div class="form-row bought-line bought-line--fixed">
-                <input type="hidden" name="buy_type" value="{{ rt }}"><input type="hidden" name="buy_id" value="{{ b.id }}"><input type="hidden" name="buy_desc" value="{{ b.description }}"><input type="hidden" name="buy_qty" value="{{ b.quantity }}"><input type="hidden" name="buy_supplier" value="{{ b.supplier }}"><input type="hidden" name="buy_amount" value="{{ b.amount }}">
+                <input type="hidden" name="buy_type" value="{{ rt }}"><input type="hidden" name="buy_id" value="{{ b.id }}"><input type="hidden" name="buy_desc" value="{{ b.description }}"><input type="hidden" name="buy_qty" value="{{ b.quantity }}"><input type="hidden" name="buy_supplier" value="{{ b.supplier }}"><input type="hidden" name="buy_amount" value="{{ b.amount | money_field }}">
                 <div class="field-hint" style="flex:1;">
                     <span class="badge {{ 'badge--active' if b.state == 'settled' else 'badge--inactive' }}">{{ t['maint.bought.' + b.state] }}</span>
                     {{ b.quantity | qty }} × {{ b.description }}{% if b.supplier %} — {{ b.supplier }}{% endif %} · <strong>{{ b.amount | num }} GNF</strong>
@@ -162,7 +162,7 @@
                     <label>{{ t['maint.supplier'] }}</label>
                 </div>
                 <div class="field">
-                    <input data-money type="text" inputmode="numeric" name="buy_amount" placeholder="{{ t['ph.expense.amount'] }}" value="{{ b.amount }}">
+                    <input data-money type="text" inputmode="decimal" name="buy_amount" placeholder="{{ t['ph.expense.amount'] }}" value="{{ b.amount | money_field }}">
                     <label>{{ t['invoice.amount'] }}</label>
                 </div>
                 <button type="button" class="btn btn--sm btn--tonal btn--icon" data-bought-remove
@@ -221,7 +221,7 @@
                 <label>{{ t['maint.supplier'] }}</label>
             </div>
             <div class="field">
-                <input data-money type="text" inputmode="numeric" name="buy_amount" placeholder="{{ t['ph.expense.amount'] }}">
+                <input data-money type="text" inputmode="decimal" name="buy_amount" placeholder="{{ t['ph.expense.amount'] }}">
                 <label>{{ t['invoice.amount'] }}</label>
             </div>
             <button type="button" class="btn btn--sm btn--tonal btn--icon" data-bought-remove

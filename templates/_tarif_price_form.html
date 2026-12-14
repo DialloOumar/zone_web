@@ -9,7 +9,7 @@
     </div>
     <div class="form-row">
         <div class="field">
-            <input data-money type="text" inputmode="numeric" id="tp_rate" name="rate" required placeholder=" "
+            <input data-money type="text" inputmode="decimal" id="tp_rate" name="rate" required placeholder=" "
                    value="{{ request.form.get('rate', '') }}">
             <label for="tp_rate">{{ t['tarif.price'] }} ({{ currency }})</label>
         </div>

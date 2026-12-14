@@ -34,7 +34,7 @@
     </div>
     <div class="form-row">
         <div class="field">
-            <input data-money type="text" inputmode="numeric" id="sm_rate" name="rate" required placeholder=" "
+            <input data-money type="text" inputmode="decimal" id="sm_rate" name="rate" required placeholder=" "
                    value="{{ request.form.get('rate', '') }}">
             <label for="sm_rate">{{ t['lease.price'] }} (<span id="sm_unit">…</span>)</label>
         </div>

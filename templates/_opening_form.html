@@ -6,7 +6,7 @@
     <div class="form-row">
         <div class="field">
             <input {% if cents %}data-money="cents" inputmode="decimal"{% else %}data-money inputmode="numeric"{% endif %} type="text" id="amount" name="amount" placeholder="{{ t['ph.expense.amount'] }}"
-                   value="{{ request.form.get('amount') or ((amount | money_field if cents else amount) if amount is not none else '') }}">
+                   value="{{ request.form.get('amount') or ((amount | money_field) if amount is not none else '') }}">
             <label for="amount">{{ t['opening.amount'] }}{% if unit and unit != 'GNF' %} ({{ unit }}){% endif %}{% if paid %} {{ hint(t['opening.paid_so_far'] % {'paid': paid | num}, t['opening.amount_hint']) }}{% else %} {{ hint('', t['opening.amount_hint']) }}{% endif %}</label>
         </div>
         <div class="field">

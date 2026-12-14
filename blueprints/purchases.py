@@ -23,6 +23,7 @@ money side of an order is the supplier's bill. Tying that bill to the order
 is the next step.
 """
 from datetime import date, datetime
+from decimal import Decimal
 
 from flask import (Blueprint, abort, flash, redirect, render_template,
                    request, url_for)
@@ -35,7 +36,7 @@ from blueprints.notifications import notify
 from blueprints.stock import active_units, buying_units_for, unit_codes
 from blueprints.expenses import _accessible_vehicles
 from blueprints.supplier_invoices import _save_supplier, parts_suppliers
-from models import (Part, PurchaseOrder, PurchaseOrderLine, PurchaseRequest, PurchaseRequestLine,
+from models import (cents, times, Part, PurchaseOrder, PurchaseOrderLine, PurchaseRequest, PurchaseRequestLine,
                     Role, StockMovement, Supplier, db)
 
 purchases_bp = Blueprint("purchases", __name__, url_prefix="/stock/commandes")
@@ -230,7 +231,7 @@ def _read_lines(with_money=True):
             if price is None or price < 0:
                 return None, t["po.err.price"]
             # The discount is an amount off the line, never more than the line.
-            gross = int(round(qty * price))
+            gross = times(qty, price)
             discount = parse_amount(discount_raw) if discount_raw else 0
             if discount is None or discount < 0 or discount > gross:
                 return None, t["po.err.discount"]
@@ -404,8 +405,8 @@ def _write_lines(po, lines):
     po.lines.clear()
     for l in lines:
         po.lines.append(PurchaseOrderLine(**l))
-    po.total_gross = sum(int(round(l["quantity"] * l["unit_price"])) for l in lines)
-    po.total_discount = sum(l["discount"] for l in lines)
+    po.total_gross = sum((times(l["quantity"], l["unit_price"]) for l in lines), Decimal(0))
+    po.total_discount = sum((cents(l["discount"] or 0) for l in lines), Decimal(0))
     po.total = po.total_gross - po.total_discount
 
 

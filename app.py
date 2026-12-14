@@ -381,17 +381,21 @@ def _num(value):
     """An integer grouped for reading: 1 500 000. Anything that is not a number
     is handed back untouched, so a filter can never blank a field.
 
-    A Decimal -- the client's bills, which carry cents -- keeps its cents when
-    it has any: 2 306 273 785,20. A whole one prints exactly as before."""
+    Money is stored as a Decimal and keeps its cents when it has any:
+    2 306 273 785,20. A whole one prints exactly as before. A float -- litres,
+    hours, a cost per hour -- is rounded as it always was."""
     if isinstance(value, Decimal):
-        cents = value.quantize(Decimal("0.01"))
+        try:
+            cents = value.quantize(Decimal("0.01"))
+        except InvalidOperation:
+            return value
         if cents != cents.to_integral_value():
             whole, frac = "{:.2f}".format(abs(cents)).split(".")
             sign = "-" if cents < 0 else ""
             return sign + "{:,}".format(int(whole)).replace(",", THIN_SPACE) + "," + frac
     try:
         n = int(round(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return value
     return "{:,}".format(n).replace(",", THIN_SPACE)
 
@@ -433,12 +437,6 @@ def _qty(value):
     return sign + whole + ("." + frac if frac else "")
 
 
-# Everything the grouping puts in, plus what someone might type themselves: the
-# spaces, the no-break spaces the page inserts, an apostrophe, a comma out of
-# habit. In a currency without decimals they all mean the same thing -- nothing.
-_AMOUNT_JUNK = str.maketrans("", "", " \u00a0\u202f\u2009,'")
-
-
 def parse_money(raw):
     """A money field that may carry cents, back to a Decimal with two places.
 
@@ -468,16 +466,15 @@ def parse_money(raw):
 
 
 def parse_amount(raw):
-    """A money field as it was typed, back to a whole number.
+    """A money field as it was typed, back to a number: "1 500 000",
+    "1 500,50" and "1500.5" all read right. Cents are kept, as a Decimal
+    with two places -- the same reading as parse_money, so every money
+    field of the app takes a comma for the cents.
 
     Returns None when it is not a number at all, which every caller reports as
-    "give a valid amount" -- one reading of a money field for the whole app, so
-    a separator the page itself inserted can never be rejected on save.
+    "give a valid amount".
     """
-    try:
-        return int(round(float((raw or "").strip().translate(_AMOUNT_JUNK))))
-    except (TypeError, ValueError):
-        return None
+    return parse_money(raw)
 
 
 # ── Access control: categories, permissions, scoping ─────────────────────────

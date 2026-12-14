@@ -504,44 +504,38 @@ document.addEventListener("click", function (e) {
         return out;
     }
 
-    // A field marked data-money="cents" also takes cents after a comma
-    // (2 306 273 785,20): the client's bills carry them. A point typed there
-    // is read the same way, but only as the last mark with at most two
-    // digits after it, so "1.500.000" still means one and a half million.
-    function formatCents(el) {
-        var before = el.value;
-        var m = before.match(/^(.*?)[,.](\d{0,2})$/);
-        var whole = (m ? m[1] : before).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
-        var after = group(whole) + (m ? "," + m[2] : "");
-        if (after === before) return;
-        el.value = after;
-        try { el.setSelectionRange(after.length, after.length); } catch (err) { /* not a text field */ }
-    }
-
+    // Every money field takes cents after a comma (2 306 273 785,20). A
+    // point typed there is read the same way, but only as the last mark with
+    // at most two digits after it, so "1.500.000" still means one and a half
+    // million -- the server reads it the same way (parse_money).
     function format(el) {
-        if (el.dataset.money === "cents") return formatCents(el);
         var before = el.value;
         // Where the caret sits, counted in digits rather than characters: the
         // separators move about, the digits do not.
         var caret = el.selectionStart === null ? before.length : el.selectionStart;
         var digitsBefore = before.slice(0, caret).replace(/\D/g, "").length;
+        var atEnd = caret >= before.length;
 
-        var digits = before.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+        var m = before.match(/^(.*?)[,.](\d{0,2})$/);
+        var whole = (m ? m[1] : before).replace(/\D/g, "").replace(/^0+(?=\d)/, "");
+        if (m && !whole) whole = "0";
         // A field that may go below zero -- an overdrawn account's opening
         // balance -- keeps a leading minus.
-        var minus = el.hasAttribute("data-money-signed") && /^\s*[-−]/.test(before) ? "-" : "";
-        var after = minus + group(digits);
+        var minus = el.hasAttribute("data-money-signed") && /^\s*[-\u2212]/.test(before) ? "-" : "";
+        var after = minus + group(whole) + (m ? "," + m[2] : "");
         if (after === before) return;
         el.value = after;
 
         // Put the caret back where the same digit is now.
         if (el.selectionStart === null) return;
-        var seen = 0, pos = after.length;
-        for (var i = 0; i < after.length; i++) {
-            if (seen === digitsBefore) { pos = i; break; }
-            if (/\d/.test(after[i])) seen++;
+        var pos = after.length;
+        if (!atEnd) {
+            var seen = 0;
+            for (var i = 0; i < after.length; i++) {
+                if (seen === digitsBefore) { pos = i; break; }
+                if (/\d/.test(after[i])) seen++;
+            }
         }
-        if (seen === digitsBefore && pos === after.length) pos = after.length;
         try { el.setSelectionRange(pos, pos); } catch (err) { /* not a text field */ }
     }
 

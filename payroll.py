@@ -31,6 +31,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from models import CashMovement, PayAllowance, PayRun, PayRunLine, PaySetting, Staff
 
 
+def _f(amount):
+    """A stored amount, which may carry cents, as the payslip counts it:
+    whole francs. The slip is frozen as JSON and its lines are whole francs."""
+    return int(Decimal(str(amount or 0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
 def _pct(amount, rate):
     """amount x rate % rounded to the franc."""
     return int((Decimal(amount) * Decimal(rate) / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -42,11 +48,12 @@ def rts_on(base, brackets):
     total = Decimal(0)
     steps = list(brackets)
     for i, step in enumerate(steps):
-        upper = steps[i + 1].lower if i + 1 < len(steps) else None
-        if base <= step.lower:
+        upper = _f(steps[i + 1].lower) if i + 1 < len(steps) else None
+        lower = _f(step.lower)
+        if base <= lower:
             break
         top = base if upper is None else min(base, upper)
-        total += Decimal(top - step.lower) * Decimal(step.rate) / 100
+        total += Decimal(top - lower) * Decimal(step.rate) / 100
     return int(total.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
@@ -98,21 +105,21 @@ def compute(person, year, month, adjustments=()):
 
     # What is paid on top of the base: the month's allowances from the salary
     # line, the bonuses the cash box paid for the month, the adjustments.
-    gains = [dict(name=a.allowance.name, amount=a.amount, taxable=a.allowance.taxable,
+    gains = [dict(name=a.allowance.name, amount=_f(a.amount), taxable=a.allowance.taxable,
                   cnss=a.allowance.cnss, code=a.allowance.ledger_code, kind="allowance")
              for a in sorted((a for a in salary.allowances if a.amount),
                              key=lambda a: (a.allowance.sort_order, a.allowance.name))]
     bonuses = advances_for(person, year, month, "prime")
     for b in bonuses:
         item = b.pay_item
-        gains.append(dict(name=item.name if item else "Prime", amount=b.amount,
+        gains.append(dict(name=item.name if item else "Prime", amount=_f(b.amount),
                           taxable=bool(item and item.taxable), cnss=bool(item and item.cnss),
                           code=item.ledger_code if item else None, kind="bonus"))
     for a in adjustments:
         if a.kind in ("plus", "minus"):
-            gains.append(dict(name=a.label, amount=a.amount if a.kind == "plus" else -a.amount,
+            gains.append(dict(name=a.label, amount=_f(a.amount) if a.kind == "plus" else -_f(a.amount),
                               taxable=a.taxable, cnss=a.cnss, code=None, kind="adjustment"))
-    base = salary.amount
+    base = _f(salary.amount)
     gross_taxable = base + sum(g["amount"] for g in gains if g["taxable"])
     gross = gross_taxable + sum(g["amount"] for g in gains if not g["taxable"])
 
@@ -121,9 +128,9 @@ def compute(person, year, month, adjustments=()):
     if declared:
         cnss_base = base + sum(g["amount"] for g in gains if g["cnss"])
         if setting.cnss_ceiling:
-            cnss_base = min(cnss_base, setting.cnss_ceiling)
+            cnss_base = min(cnss_base, _f(setting.cnss_ceiling))
         if setting.cnss_floor:
-            cnss_base = max(cnss_base, setting.cnss_floor)
+            cnss_base = max(cnss_base, _f(setting.cnss_floor))
         cnss_employee = _pct(cnss_base, setting.cnss_employee_rate)
         cnss_employer = _pct(cnss_base, setting.cnss_employer_rate)
         rts_base = max(gross_taxable - cnss_employee, 0)
@@ -135,10 +142,10 @@ def compute(person, year, month, adjustments=()):
                      cnss_employer_rate=str(setting.cnss_employer_rate),
                      vf_rate=str(setting.vf_rate), ta_rate=str(setting.ta_rate))
 
-    advances = [dict(date=a.date, amount=a.amount) for a in advances_for(person, year, month)]
-    prepaid = [dict(name=b.pay_item.name if b.pay_item else "Prime", date=b.date, amount=b.amount)
+    advances = [dict(date=a.date, amount=_f(a.amount)) for a in advances_for(person, year, month)]
+    prepaid = [dict(name=b.pay_item.name if b.pay_item else "Prime", date=b.date, amount=_f(b.amount))
                for b in bonuses]
-    other = [dict(label=a.label, amount=a.amount) for a in adjustments if a.kind == "net"]
+    other = [dict(label=a.label, amount=_f(a.amount)) for a in adjustments if a.kind == "net"]
     advances_total = sum(a["amount"] for a in advances)
     prepaid_total = sum(b["amount"] for b in prepaid)
     other_total = sum(o["amount"] for o in other)
