@@ -76,6 +76,16 @@
                     {% if has_perm('operator.edit') or has_perm('staff.edit') %}
                     <a href="{{ url_for('staff.edit', pid=r.p.id, next=back) }}" class="btn btn--sm btn--tonal btn--icon"
                        title="{{ t['btn.edit'] }}" aria-label="{{ t['btn.edit'] }}"><span class="material-symbols-outlined">edit</span></a>
+                    {% if not r.p.is_active %}
+                    <form method="post" action="{{ url_for('staff.action', pid=r.p.id, what='reactivate') }}" style="display:inline">
+                        <button type="submit" class="btn btn--sm btn--primary btn--icon" title="{{ t['btn.reactivate'] }}" aria-label="{{ t['btn.reactivate'] }}"><span class="material-symbols-outlined">unarchive</span></button>
+                    </form>
+                    {% else %}
+                    <form method="post" action="{{ url_for('staff.action', pid=r.p.id, what='archive') }}"
+                          data-confirm="{{ t['staff.archive_confirm'] }}" data-confirm-title="{{ t['archive.title'] }}" data-confirm-ok="{{ t['btn.archive'] }}" style="display:inline">
+                        <button type="submit" class="btn btn--sm btn--tonal btn--icon" title="{{ t['btn.archive'] }}" aria-label="{{ t['btn.archive'] }}"><span class="material-symbols-outlined">archive</span></button>
+                    </form>
+                    {% endif %}
                     {% endif %}
                 </td>
             </tr>

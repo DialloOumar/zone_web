@@ -50,6 +50,16 @@
             {% if side == 'ops' and (has_perm('operator.edit') or has_perm('staff.edit')) %}
             <a href="{{ url_for('staff.edit', pid=p.id, next=request.full_path) }}" class="btn btn--sm btn--tonal">
                 <span class="material-symbols-outlined">edit</span> {{ t['btn.edit'] }}</a>
+            {% if not p.is_active %}
+                    <form method="post" action="{{ url_for('staff.action', pid=p.id, what='reactivate') }}" style="display:inline">
+                        <button type="submit" class="btn btn--sm btn--primary" title="{{ t['btn.reactivate'] }}" aria-label="{{ t['btn.reactivate'] }}"><span class="material-symbols-outlined">unarchive</span> {{ t['btn.reactivate'] }}</button>
+                    </form>
+                    {% else %}
+                    <form method="post" action="{{ url_for('staff.action', pid=p.id, what='archive') }}"
+                          data-confirm="{{ t['staff.archive_confirm'] }}" data-confirm-title="{{ t['archive.title'] }}" data-confirm-ok="{{ t['btn.archive'] }}" style="display:inline">
+                        <button type="submit" class="btn btn--sm btn--tonal" title="{{ t['btn.archive'] }}" aria-label="{{ t['btn.archive'] }}"><span class="material-symbols-outlined">archive</span> {{ t['btn.archive'] }}</button>
+                    </form>
+                    {% endif %}
             {% endif %}
             {% if side == 'hr' and has_perm('staff.edit') %}
             {# The head's own fields: photo, name, kind. The rest is edited in its part of the file. #}

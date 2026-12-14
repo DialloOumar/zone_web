@@ -28,7 +28,7 @@ from flask_login import current_user, login_required
 
 import s3_storage
 from payroll import active_allowances, payslip
-from app import (current_user_fleet_ids, get_t, is_modal_request, log_action,
+from app import (current_user_fleet_ids, get_t, has_perm, is_modal_request, log_action,
                  modal_ok, parse_amount, require_any_perm, require_perm)
 from models import (Bank, CashMovement, DailyEntry, Department, DriverNameIgnored, Expense, Fleet, FuelMovement,
                     StaffContract, StaffSalary, StaffSalaryAllowance,
@@ -848,13 +848,18 @@ def document(did):
 @staff_bp.route("/personnel/<int:pid>/<any(archive,reactivate):what>",
                 methods=["POST"])
 @login_required
-@require_perm("staff.edit")
+@require_any_perm("staff.edit", "operator.edit")
 def action(pid, what):
     """Someone who has left is archived: they leave every picker, and what was
-    recorded against them stays named."""
+    recorded against them stays named.
+
+    Operations archive their drivers from the Conducteurs page while RH is not
+    running; anyone else on the staff stays RH's to archive."""
     row = db.session.get(Staff, pid)
     if not row:
         abort(404)
+    if not has_perm("staff.edit") and not row.drives:
+        abort(403)
     row.is_active = what == "reactivate"
     log_action(what.upper(), "staff", resource_id=pid,
                detail="%s staff '%s'" % (what.title(), row.name))
